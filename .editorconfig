@@ -1,0 +1,16 @@
+# Kotlin-Stil nach dem Android Kotlin Style Guide (wird von Android Studio und ktlint gelesen)
+root = true
+
+[*]
+charset = utf-8
+# Zeilenenden regelt Git (core.autocrlf), damit unter Windows keine Schein-Änderungen entstehen
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 100
+ktlint_code_style = android_studio
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+ij_kotlin_imports_layout = *
