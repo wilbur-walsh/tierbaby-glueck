@@ -1,0 +1,18 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Lokale Einstellungen (SDK-Pfad, ggf. Signierdaten)
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
