@@ -80,6 +80,11 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// APK-Namen: TierbabyGlueck-release.apk und TierbabyGlueck-debug.apk statt app-….apk
+base {
+    archivesName.set("TierbabyGlueck")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

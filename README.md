@@ -29,7 +29,7 @@ Aufgebaut nach Googles [Architektur-Empfehlungen](https://developer.android.com/
    ```
    Ohne diese Datei entsteht eine unsignierte APK, die sich nicht installieren lässt. Keystore und Passwörter sicher aufbewahren: Updates lassen sich nur mit demselben Schlüssel über eine bestehende Installation einspielen.
 3. **Build → Select Build Variant → app: release** wählen. Nur dieser Build ist mit R8 optimiert und schnell.
-4. **Build → Generate App Bundles or APKs → Build APK(s)** wählen. Die APK liegt danach in `app/build/outputs/apk/release/app-release.apk`.
+4. **Build → Generate App Bundles or APKs → Build APK(s)** wählen. Die APK liegt danach in `app/build/outputs/apk/release/TierbabyGlueck-release.apk`.
 5. APK verschicken. Beim Öffnen muss man die Installation aus dieser Quelle einmal erlauben. Voraussetzung ist Android 8.0 oder neuer.
 
 Optional, für den schnellsten Start: Ein Handy (Android 9 oder neuer) oder einen Emulator anschließen und dann **Rechtsklick auf `app` → Generate Baseline Profile** wählen. Erst danach die APK bauen.
