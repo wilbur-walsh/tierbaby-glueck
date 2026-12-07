@@ -20,9 +20,17 @@ Aufgebaut nach Googles [Architektur-Empfehlungen](https://developer.android.com/
 
 ## APK bauen und teilen
 1. Android Studio installieren und diesen Ordner mit **Open** öffnen. Gradle, Kotlin und das SDK lädt Studio selbst.
-2. **Build → Select Build Variant → app: release** wählen. Nur dieser Build ist mit R8 optimiert und schnell.
-3. **Build → Generate App Bundles or APKs → Build APK(s)** wählen. Die APK liegt danach in `app/build/outputs/apk/release/app-release.apk`.
-4. APK verschicken. Beim Öffnen muss man die Installation aus dieser Quelle einmal erlauben. Voraussetzung ist Android 8.0 oder neuer.
+2. Für die Signierung eine Datei `keystore.properties` im Projektordner anlegen (wird nicht eingecheckt):
+   ```properties
+   storeFile=C:/Pfad/zu/tierbaby-release.jks
+   storePassword=…
+   keyAlias=tierbaby
+   keyPassword=…
+   ```
+   Ohne diese Datei entsteht eine unsignierte APK, die sich nicht installieren lässt. Keystore und Passwörter sicher aufbewahren: Updates lassen sich nur mit demselben Schlüssel über eine bestehende Installation einspielen.
+3. **Build → Select Build Variant → app: release** wählen. Nur dieser Build ist mit R8 optimiert und schnell.
+4. **Build → Generate App Bundles or APKs → Build APK(s)** wählen. Die APK liegt danach in `app/build/outputs/apk/release/app-release.apk`.
+5. APK verschicken. Beim Öffnen muss man die Installation aus dieser Quelle einmal erlauben. Voraussetzung ist Android 8.0 oder neuer.
 
 Optional, für den schnellsten Start: Ein Handy (Android 9 oder neuer) oder einen Emulator anschließen und dann **Rechtsklick auf `app` → Generate Baseline Profile** wählen. Erst danach die APK bauen.
 
@@ -90,7 +98,7 @@ Bewusst nicht umgesetzt:
 | Datenbank | Versioniertes Schema mit `onUpgrade` (v1 → v2 → v3 → v4; v3 und v4 ergänzen nur Spalten, bei v4 starten schon benannte Tiere ohne sofortige Sehnsucht), damit bestehende Installationen ihre Daten behalten. Nur parametrisierte Abfragen. `CHECK`- und `UNIQUE`-Bedingungen. |
 | Android Lint | `abortOnError = true`: `./gradlew lint` bricht bei Fehlern ab. |
 | Build | Versionskatalog `gradle/libs.versions.toml`, Plugins per `alias(...)`, `kotlin { compilerOptions }` statt des veralteten `kotlinOptions`. |
-| Manifest | Keine feste Bildschirmausrichtung (Großbildschirme, Android 16). Backup-Regeln für Android 8 bis 11 und ab 12 (`backup_rules.xml`, `data_extraction_rules.xml`). Receiver nicht exportiert. |
+| Manifest | Keine feste Bildschirmausrichtung (Großbildschirme, Android 16). Kein Backup und keine Übertragung auf ein neues Gerät (`allowBackup="false"`, `data_extraction_rules.xml`). Receiver nicht exportiert. |
 | Fehlerbehandlung | Alle Datenbankzugriffe laufen über `safeIo`: Ein Fehler wird protokolliert, die App nutzt einen sinnvollen Ersatzwert statt abzustürzen. Eine fehlgeschlagene Push-Nachricht beendet die tägliche Kette nicht. |
 | Coroutines | Dispatcher werden injiziert (nie fest im ViewModel). Arbeit außerhalb eines Bildschirms läuft im `applicationScope` des Containers, nie in `GlobalScope` oder ad hoc erzeugten Scopes. |
 | Compose-API | Wiederverwendbare Composables nehmen einen `modifier` als ersten optionalen Parameter. Wert-liefernde Composables sind klein geschrieben (`deckPalette()`), UI-Composables groß. Zustand wird nur beim Zeichnen gelesen, wo es um Performance geht. |
