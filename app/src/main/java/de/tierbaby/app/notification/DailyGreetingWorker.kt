@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import de.tierbaby.app.data.repository.GreetingRepository
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CancellationException
 
 /**
  * Ein Glied der täglichen Kette: Ein süß bewertetes Tierbaby meldet sich, danach wird
@@ -28,25 +29,45 @@ class DailyGreetingWorker(
 
         // Android kann Aufträge verschieben (z. B. bei niedrigem Akku). Nachts wird nie
         // gesendet: dann neu auslosen, im nächsten erlaubten Zeitfenster.
-        if (!timePicker.isWithinWindow(current)) {
-            scheduler.scheduleNext(greetedToday = false)
-            return Result.success()
-        }
+        if (!timePicker.isWithinWindow(current)) return planNext(greetedToday = false)
 
         // Ohne Erlaubnis nichts auswählen und nichts rendern, aber morgen erneut versuchen,
         // falls die Erlaubnis inzwischen erteilt wurde.
-        if (notifier.canPost()) {
-            val greeting = greetingRepository.pickDailyGreeting(current.toInstant().toEpochMilli())
-                // Kein süßes Tierbaby mehr (oder Datenbank nicht lesbar): Die Kette endet hier.
-                ?: return Result.success()
-            try {
-                notifier.post(greeting)
-            } catch (e: RuntimeException) {
-                // Eine fehlgeschlagene Nachricht darf die tägliche Kette nicht beenden.
-                Log.w(TAG, "Push-Nachricht konnte nicht angezeigt werden", e)
-            }
+        if (!notifier.canPost()) return planNext(greetedToday = true)
+
+        val greeting = try {
+            greetingRepository.pickDailyGreeting(current.toInstant().toEpochMilli())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Datenbank gerade nicht lesbar: Die Kette läuft weiter, neuer Versuch später.
+            Log.w(TAG, "Tägliche Nachricht konnte nicht ausgewählt werden", e)
+            return planNext(greetedToday = false)
         }
-        scheduler.scheduleNext(greetedToday = true)
+            // Kein süßes Tierbaby mehr: Die Kette endet hier.
+            ?: return Result.success()
+
+        try {
+            notifier.post(greeting)
+        } catch (e: RuntimeException) {
+            // Eine fehlgeschlagene Nachricht darf die tägliche Kette nicht beenden.
+            Log.w(TAG, "Push-Nachricht konnte nicht angezeigt werden", e)
+        }
+        return planNext(greetedToday = true)
+    }
+
+    /** Plant das nächste Glied der Kette. */
+    private fun planNext(greetedToday: Boolean): Result {
+        // Während der Arbeit abgemeldet oder zurückgesetzt: Die Kette bleibt beendet.
+        // scheduleNext würde sonst per APPEND_OR_REPLACE einen neuen Auftrag anlegen.
+        if (isStopped) return Result.success()
+        try {
+            scheduler.scheduleNext(greetedToday)
+        } catch (e: RuntimeException) {
+            // Kein retry(): Der Auftrag liefe erneut und könnte zweimal senden. Die Kette
+            // wird beim nächsten App-Start wieder angelegt (DeckViewModel).
+            Log.w(TAG, "Nächste Nachricht konnte nicht geplant werden", e)
+        }
         return Result.success()
     }
 }

@@ -194,6 +194,25 @@ class DeckViewModelTest {
     }
 
     @Test
+    fun swipeRight_whenNotSaved_schedulesNothing() = runTest {
+        val viewModel = createViewModel()
+        repository.failWrites = true
+
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        assertEquals(0, scheduler.scheduleCalls)
+    }
+
+    @Test
+    fun swipeRight_whenSaved_schedulesGreeting() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        assertEquals(1, scheduler.scheduleCalls)
+    }
+
+    @Test
     fun appStart_withoutCuteAnimal_schedulesNothing() = runTest {
         createViewModel()
         assertEquals(0, scheduler.scheduleCalls)

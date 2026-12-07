@@ -17,8 +17,11 @@ class StopGreetingsUseCase(
     private val notifier: GreetingNotifier,
 ) {
     suspend operator fun invoke(animalId: String) {
-        repository.unmarkCute(animalId)
+        val stopped = repository.unmarkCute(animalId)
         notifier.cancelShown()
+        // Nicht gespeichert: Dann ist auch der Stand der anderen unsicher. Die tägliche Arbeit
+        // bleibt; sie endet von selbst, sobald kein süßes Tierbaby mehr da ist.
+        if (!stopped) return
         val anyCuteLeft = repository.getRatingsStream().first().values.any { it.isCute }
         if (!anyCuteLeft) scheduler.cancelDaily()
     }

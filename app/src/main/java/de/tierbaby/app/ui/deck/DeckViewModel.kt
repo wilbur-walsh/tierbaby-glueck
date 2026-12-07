@@ -103,8 +103,8 @@ class DeckViewModel(
         deck.value = Deck(top = current.under, under = drawCard())
         viewModelScope.launch {
             if (direction == SwipeDirection.Right) {
-                repository.markCute(current.top.animal.id)
-                greetingScheduler.scheduleDaily()
+                // Nur planen, was gespeichert ist: Sonst fände der Worker kein Tierbaby.
+                if (repository.markCute(current.top.animal.id)) greetingScheduler.scheduleDaily()
             }
             repository.recordSeen()
         }

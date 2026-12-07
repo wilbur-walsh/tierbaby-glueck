@@ -1,6 +1,7 @@
 package de.tierbaby.app.notification
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
@@ -25,10 +26,14 @@ class DailyGreetingWorkerTest {
     private val greeting = Greeting(ANIMALS.first(), "Hallo du!", hasHeart = true)
     private val scheduler = FakeScheduler()
 
-    private class FakeGreetingRepository(private val greeting: Greeting?) : GreetingRepository {
+    private class FakeGreetingRepository(
+        private val greeting: Greeting?,
+        private val broken: Boolean = false,
+    ) : GreetingRepository {
         var picks = 0
         override suspend fun pickDailyGreeting(nowMillis: Long): Greeting? {
             picks++
+            if (broken) throw SQLiteException("Datenbank gesperrt")
             return greeting
         }
     }
@@ -43,10 +48,11 @@ class DailyGreetingWorkerTest {
         override fun cancelShown() = Unit
     }
 
-    private class FakeScheduler : GreetingScheduler {
+    private class FakeScheduler(var broken: Boolean = false) : GreetingScheduler {
         val nextCalls = mutableListOf<Boolean>()
         override fun scheduleDaily() = Unit
         override fun scheduleNext(greetedToday: Boolean) {
+            if (broken) throw IllegalStateException("WorkManager nicht bereit")
             nextCalls += greetedToday
         }
 
@@ -112,5 +118,24 @@ class DailyGreetingWorkerTest {
         worker(FakeGreetingRepository(null), notifier).doWork()
         assertTrue(notifier.posted.isEmpty())
         assertTrue(scheduler.nextCalls.isEmpty())
+    }
+
+    @Test
+    fun brokenDatabase_chainContinues_withNewTryToday() = runBlocking {
+        val notifier = FakeNotifier(allowed = true)
+        val result = worker(FakeGreetingRepository(greeting, broken = true), notifier).doWork()
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(notifier.posted.isEmpty())
+        assertEquals(listOf(false), scheduler.nextCalls) // nicht beendet, neuer Versuch
+    }
+
+    @Test
+    fun failingScheduler_doesNotFailWorker_andPostsOnlyOnce() = runBlocking {
+        scheduler.broken = true
+        val notifier = FakeNotifier(allowed = true)
+        val result = worker(FakeGreetingRepository(greeting), notifier).doWork()
+        // success statt retry: ein erneuter Lauf würde ein zweites Mal senden
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertEquals(listOf(greeting), notifier.posted)
     }
 }

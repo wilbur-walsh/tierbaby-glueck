@@ -1,5 +1,6 @@
 package de.tierbaby.app.testutil
 
+import android.database.sqlite.SQLiteException
 import de.tierbaby.app.data.local.GreetingCandidate
 import de.tierbaby.app.data.local.RatingLocalDataSource
 import de.tierbaby.app.data.model.Nickname
@@ -24,10 +25,18 @@ class FakeRatingLocalDataSource(
     )
 
     private val rows = LinkedHashMap<String, Row>()
+
+    /** Simulieren eine kaputte Datenbank (z. B. Speicher voll, gesperrt). */
+    var failReads = false
+    var failWrites = false
+
+    private fun read() { if (failReads) throw SQLiteException("Lesen fehlgeschlagen") }
+    private fun write() { if (failWrites) throw SQLiteException("Schreiben fehlgeschlagen") }
     var readRatingsCalls = 0
         private set
 
     override fun readRatings(): Map<String, Rating> {
+        read()
         readRatingsCalls++
         return rows.mapValues {
             Rating(isCute = it.value.cute, hasHeart = it.value.heart, nickname = it.value.nickname)
@@ -35,14 +44,17 @@ class FakeRatingLocalDataSource(
     }
 
     override fun markCute(animalId: String) {
+        write()
         rows.getOrPut(animalId) { Row() }.cute = true
     }
 
     override fun giveHeart(animalId: String) {
+        write()
         rows.getOrPut(animalId) { Row() }.heart = true
     }
 
     override fun unmarkCute(animalId: String) {
+        write()
         rows[animalId]?.apply {
             cute = false
             lastAt = 0
@@ -50,10 +62,14 @@ class FakeRatingLocalDataSource(
         }
     }
 
-    override fun deleteAllRatings() = rows.clear()
+    override fun deleteAllRatings() {
+        write()
+        rows.clear()
+    }
 
-    override fun readGreetingCandidates(): List<GreetingCandidate> =
-        rows.filterValues { it.cute }.map { (id, row) ->
+    override fun readGreetingCandidates(): List<GreetingCandidate> {
+        read()
+        return rows.filterValues { it.cute }.map { (id, row) ->
             GreetingCandidate(
                 animalId = id,
                 hasHeart = row.heart,
@@ -67,8 +83,12 @@ class FakeRatingLocalDataSource(
                 lastLongingAt = row.lastLongingAt,
             )
         }
+    }
 
-    override fun readMessages(animalId: String): List<String> = messages[animalId].orEmpty()
+    override fun readMessages(animalId: String): List<String> {
+        read()
+        return messages[animalId].orEmpty()
+    }
 
     override fun markGreeted(
         animalId: String,
@@ -77,6 +97,7 @@ class FakeRatingLocalDataSource(
         askedForName: Boolean,
         longedForGesture: Boolean,
     ) {
+        write()
         rows[animalId]?.apply {
             lastAt = atMillis
             lastMessage = message
@@ -87,6 +108,7 @@ class FakeRatingLocalDataSource(
     }
 
     override fun setNickname(animalId: String, name: String, atMillis: Long) {
+        write()
         rows.getOrPut(animalId) { Row() }.apply {
             nickname = name
             if (lastGestureAt == 0L) lastGestureAt = atMillis
@@ -94,10 +116,12 @@ class FakeRatingLocalDataSource(
     }
 
     override fun recordGesture(animalId: String, atMillis: Long) {
+        write()
         rows[animalId]?.lastGestureAt = atMillis
     }
 
     override fun muteNamePrompt(animalId: String) {
+        write()
         rows[animalId]?.muted = true
     }
 }

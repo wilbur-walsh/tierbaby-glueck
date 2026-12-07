@@ -28,6 +28,9 @@ class FakeTierbabyRepository(
     var recordSeenCalls = 0
         private set
 
+    /** Simuliert eine Datenbank, in die nichts geschrieben werden kann. */
+    var failWrites = false
+
     /** Simuliert, dass die Datenbank neue Sprüche liefert. */
     suspend fun emitLines(book: LineBook) = lines.emit(book)
 
@@ -63,13 +66,16 @@ class FakeTierbabyRepository(
         mutedNamePrompts += animalId
     }
 
-    override suspend fun resetAll() {
+    override suspend fun resetAll(): Boolean {
+        if (failWrites) return false
         ratings.value = emptyMap()
         seenCount.value = 0
+        return true
     }
 
-    private fun update(animalId: String, change: (Rating) -> Rating) {
-        if (animals.none { it.id == animalId }) return
+    private fun update(animalId: String, change: (Rating) -> Rating): Boolean {
+        if (failWrites || animals.none { it.id == animalId }) return false
         ratings.value = ratings.value + (animalId to change(ratings.value[animalId] ?: Rating()))
+        return true
     }
 }

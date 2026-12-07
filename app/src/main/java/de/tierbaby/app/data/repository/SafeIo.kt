@@ -20,3 +20,14 @@ internal suspend fun <T> safeIo(dispatcher: CoroutineDispatcher, fallback: T, bl
             fallback
         }
     }
+
+/**
+ * Schreibt auf [dispatcher]. Gibt true zurück, wenn der Schreibvorgang gelungen ist; bei einem
+ * Datenbankfehler false (protokolliert). Den Cache nur bei true anpassen, sonst zeigt die App
+ * etwas an, das nicht gespeichert ist.
+ */
+internal suspend fun safeWrite(dispatcher: CoroutineDispatcher, block: () -> Unit): Boolean =
+    safeIo(dispatcher, fallback = false) {
+        block()
+        true
+    }

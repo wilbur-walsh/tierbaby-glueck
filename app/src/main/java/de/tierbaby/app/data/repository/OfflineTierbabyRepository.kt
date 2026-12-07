@@ -17,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Repository, das nur lokal arbeitet (kein Netz). Datenbankwerte werden nach dem
- * ersten Lesen im Speicher gehalten; Schreibvorgänge aktualisieren diesen Cache direkt.
+ * ersten Lesen im Speicher gehalten. Schreibvorgänge aktualisieren diesen Cache nur, wenn sie
+ * gelungen sind: Die Anzeige zeigt nie etwas, das nicht gespeichert ist.
  */
 class OfflineTierbabyRepository(
     override val animals: List<Animal>,
@@ -39,6 +40,12 @@ class OfflineTierbabyRepository(
     private val seenCount = MutableStateFlow<Long?>(null)
     private val ratings = MutableStateFlow<Map<String, Rating>?>(null)
 
+    /**
+     * true, sobald [ratings] wirklich aus der Datenbank stammt. Nach einem Lesefehler steht dort
+     * nur ein leerer Ersatzwert für die Anzeige; darauf wird nie aufgebaut.
+     */
+    private var ratingsFromDb = false
+
     override fun getLinesStream(): Flow<LineBook> = lines
         .onStart { mutex.withLock { loadIfMissing(lines, defaultLines) { sentences.readLines() } } }
         .filterNotNull()
@@ -48,7 +55,12 @@ class OfflineTierbabyRepository(
         .filterNotNull()
 
     override fun getRatingsStream(): Flow<Map<String, Rating>> = ratings
-        .onStart { mutex.withLock { loadRatings() } }
+        .onStart {
+            mutex.withLock {
+                // Nicht lesbar: leer anzeigen, beim nächsten Zugriff erneut lesen.
+                if (trustedRatings() == null && ratings.value == null) ratings.value = emptyMap()
+            }
+        }
         .filterNotNull()
 
     override suspend fun recordSeen() {
@@ -66,15 +78,21 @@ class OfflineTierbabyRepository(
             it.copy(isCute = false)
         }
 
-    override suspend fun resetAll() {
-        mutex.withLock {
-            safeIo(ioDispatcher, Unit) {
-                ratingSource.deleteAllRatings()
-                sentences.resetSeenCount()
-            }
-            ratings.value = emptyMap()
-            seenCount.value = 0L
+    override suspend fun resetAll(): Boolean = mutex.withLock {
+        val deleted = safeWrite(ioDispatcher) {
+            ratingSource.deleteAllRatings()
+            sentences.resetSeenCount()
         }
+        if (deleted) {
+            ratings.value = emptyMap()
+            ratingsFromDb = true
+            seenCount.value = 0L
+        } else {
+            // Vielleicht wurde nur ein Teil gelöscht: den tatsächlichen Stand neu lesen.
+            ratingsFromDb = false
+            trustedRatings()
+        }
+        deleted
     }
 
     override suspend fun setNickname(animalId: String, name: String): Nickname.Result {
@@ -91,7 +109,7 @@ class OfflineTierbabyRepository(
     override suspend fun recordGesture(animalId: String) {
         if (!Validation.isKnownAnimal(animalId, knownIds)) return
         mutex.withLock {
-            val current = loadRatings()
+            val current = trustedRatings() ?: return
             if (current[animalId]?.nickname == null) return // Gesten nur mit Namen
             safeIo(ioDispatcher, Unit) { ratingSource.recordGesture(animalId, clock()) }
         }
@@ -105,16 +123,19 @@ class OfflineTierbabyRepository(
     override suspend fun giveHeart(animalId: String) =
         updateRating(animalId, write = { ratingSource.giveHeart(it) }) { it.copy(hasHeart = true) }
 
+    /** Gibt true zurück, wenn gespeichert wurde. Nur dann ändert sich der Cache. */
     private suspend fun updateRating(
         animalId: String,
         write: (String) -> Unit,
         change: (Rating) -> Rating,
-    ) {
-        if (!Validation.isKnownAnimal(animalId, knownIds)) return
-        mutex.withLock {
-            val current = loadRatings()
-            safeIo(ioDispatcher, Unit) { write(animalId) }
+    ): Boolean {
+        if (!Validation.isKnownAnimal(animalId, knownIds)) return false
+        return mutex.withLock {
+            // Ohne gelesenen Stand würde der Cache auf einem leeren Ersatzwert aufbauen.
+            val current = trustedRatings() ?: return@withLock false
+            if (!safeWrite(ioDispatcher) { write(animalId) }) return@withLock false
             ratings.value = current + (animalId to change(current[animalId] ?: Rating()))
+            true
         }
     }
 
@@ -125,7 +146,17 @@ class OfflineTierbabyRepository(
         read: () -> T,
     ): T = target.value ?: safeIo(ioDispatcher, fallback, read).also { target.value = it }
 
-    /** Muss unter [mutex] aufgerufen werden. */
-    private suspend fun loadRatings(): Map<String, Rating> =
-        loadIfMissing(ratings, emptyMap()) { ratingSource.readRatings() }
+    /**
+     * Bewertungen, wie sie in der Datenbank stehen; null, wenn sie nicht lesbar ist.
+     * Muss unter [mutex] aufgerufen werden.
+     */
+    private suspend fun trustedRatings(): Map<String, Rating>? {
+        if (ratingsFromDb) return ratings.value
+        val read = safeIo<Map<String, Rating>?>(ioDispatcher, fallback = null) {
+            ratingSource.readRatings()
+        } ?: return null
+        ratings.value = read
+        ratingsFromDb = true
+        return read
+    }
 }

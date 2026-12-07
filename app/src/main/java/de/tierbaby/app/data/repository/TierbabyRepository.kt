@@ -26,14 +26,23 @@ interface TierbabyRepository {
     /** Zählt ein angezeigtes Tierbaby. */
     suspend fun recordSeen()
 
-    /** Markiert ein Tierbaby als süß: es meldet sich täglich. Unbekannte IDs werden ignoriert. */
-    suspend fun markCute(animalId: String)
+    /**
+     * Markiert ein Tierbaby als süß: es meldet sich täglich. Gibt true zurück, wenn es
+     * gespeichert ist; false bei unbekannter ID oder Datenbankfehler.
+     */
+    suspend fun markCute(animalId: String): Boolean
 
-    /** Meldet ein Tierbaby von der täglichen Nachricht ab. Unbekannte IDs werden ignoriert. */
-    suspend fun unmarkCute(animalId: String)
+    /**
+     * Meldet ein Tierbaby von der täglichen Nachricht ab. Gibt true zurück, wenn es
+     * gespeichert ist; false bei unbekannter ID oder Datenbankfehler.
+     */
+    suspend fun unmarkCute(animalId: String): Boolean
 
-    /** Löscht alle Nutzerdaten: Bewertungen, Herzen und den Zähler. */
-    suspend fun resetAll()
+    /**
+     * Löscht alle Nutzerdaten: Bewertungen, Herzen und den Zähler. Gibt true zurück, wenn
+     * gelöscht wurde; bei false zeigen die Streams wieder den tatsächlichen Stand der Datenbank.
+     */
+    suspend fun resetAll(): Boolean
 
     /**
      * Gibt einem Tierbaby einen Namen. Die Eingabe wird geprüft; nur gültige Namen werden
@@ -47,6 +56,9 @@ interface TierbabyRepository {
     /** Nach einem Namen für dieses Tierbaby nicht mehr fragen. */
     suspend fun muteNamePrompt(animalId: String)
 
-    /** Schenkt einem Tierbaby ein Herz: seine Augen funkeln. Unbekannte IDs werden ignoriert. */
-    suspend fun giveHeart(animalId: String)
+    /**
+     * Schenkt einem Tierbaby ein Herz: seine Augen funkeln. Gibt true zurück, wenn es
+     * gespeichert ist; false bei unbekannter ID oder Datenbankfehler.
+     */
+    suspend fun giveHeart(animalId: String): Boolean
 }

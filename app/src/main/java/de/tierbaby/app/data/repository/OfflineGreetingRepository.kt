@@ -9,6 +9,7 @@ import de.tierbaby.app.data.model.Longing
 import de.tierbaby.app.data.model.Nickname
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /**
  * Wählt fair aus: Es meldet sich immer ein Tierbaby, das am längsten nicht dran war
@@ -32,8 +33,9 @@ class OfflineGreetingRepository(
 
     private val animalsById: Map<String, Animal> = animals.associateBy { it.id }
 
+    // Bewusst ohne safeIo: Ein Datenbankfehler soll beim Worker ankommen, nicht als null.
     override suspend fun pickDailyGreeting(nowMillis: Long): Greeting? =
-        safeIo(ioDispatcher, fallback = null) { pick(nowMillis) }
+        withContext(ioDispatcher) { pick(nowMillis) }
 
     private fun pick(nowMillis: Long): Greeting? {
         val now = nowMillis.coerceAtLeast(0L)
@@ -45,13 +47,21 @@ class OfflineGreetingRepository(
         val longing = candidates.filter { isLonging(it, now) }
         if (longing.isNotEmpty()) return longingGreeting(longing, now)
 
-        val longestWaiting = candidates.minOf { it.lastGreetedAt }
-        val chosen = candidates.filter { it.lastGreetedAt == longestWaiting }.random(random)
-        val animal = animalsById.getValue(chosen.animalId)
+        // Wer keine gültige Nachricht hat, wird übersprungen; dann ist der Nächste dran.
+        var pool = candidates
+        while (pool.isNotEmpty()) {
+            val longestWaiting = pool.minOf { it.lastGreetedAt }
+            val chosen = pool.filter { it.lastGreetedAt == longestWaiting }.random(random)
+            val messages = ratingSource.readMessages(chosen.animalId)
+                .ifEmpty { fallbackMessages[chosen.animalId].orEmpty().mapNotNull(Validation::message) }
+            if (messages.isNotEmpty()) return greeting(chosen, messages, now)
+            pool = pool - chosen
+        }
+        return null
+    }
 
-        val messages = ratingSource.readMessages(chosen.animalId)
-            .ifEmpty { fallbackMessages[chosen.animalId].orEmpty().mapNotNull(Validation::message) }
-        if (messages.isEmpty()) return null
+    private fun greeting(chosen: GreetingCandidate, messages: List<String>, now: Long): Greeting {
+        val animal = animalsById.getValue(chosen.animalId)
         val message = pickFresh(messages, chosen.lastMessage)
 
         val asksForName = shouldAskForName(chosen)
