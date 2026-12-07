@@ -224,4 +224,41 @@ class DeckScreenTest {
         composeRule.onNodeWithText("Mausi").assertExists()
         assertEquals(listOf(ANIMALS[0].id), gestures)
     }
+
+    @Test
+    fun notificationHint_offersEnableAndDismiss() {
+        var enabled = 0
+        var dismissed = 0
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                notificationHint = NotificationHintActions(
+                    onEnable = { enabled++ },
+                    onDismiss = { dismissed++ },
+                ),
+            )
+        }
+        composeRule.onNodeWithText(context.getString(R.string.notification_hint_text))
+            .assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.notification_hint_enable))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.notification_hint_dismiss))
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, enabled)
+            assertEquals(1, dismissed)
+        }
+    }
+
+    @Test
+    fun notificationHint_hiddenByDefault() {
+        composeRule.setContent {
+            DeckScreen(uiState = state, onCardSwiped = {}, onHeartGiven = {}, onResetConfirmed = {})
+        }
+        composeRule.onNodeWithText(context.getString(R.string.notification_hint_text))
+            .assertDoesNotExist()
+    }
 }

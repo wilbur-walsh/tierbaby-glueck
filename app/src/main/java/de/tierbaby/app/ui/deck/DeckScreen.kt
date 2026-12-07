@@ -2,6 +2,7 @@ package de.tierbaby.app.ui.deck
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +48,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -79,12 +84,27 @@ fun DeckRoute(
         onLaunchRequestHandled()
     }
     val context = LocalContext.current
+    // Kann sich außerhalb der App ändern (Systemeinstellungen): bei jeder Rückkehr neu prüfen.
+    var notificationsOn by remember { mutableStateOf(notificationsAllowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        notificationsOn = notificationsAllowed(context)
+        onPauseOrDispose {}
+    }
+    var permissionDialogOpen by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
-        // Ablehnung ist in Ordnung: die App läuft weiter, nur die tägliche Nachricht entfällt.
+        // Ablehnung ist in Ordnung: die App läuft weiter, ein Hinweis erklärt den Weg zurück.
+        permissionDialogOpen = false
+        notificationsOn = notificationsAllowed(context)
     }
     var askedForPermission by rememberSaveable { mutableStateOf(false) }
+    val hintPrefs = remember { context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
+    var hintDismissed by remember {
+        mutableStateOf(hintPrefs.getBoolean(KEY_HINT_DISMISSED, false))
+    }
+    val showHint = uiState.hasCuteAnimals && !notificationsOn && !permissionDialogOpen &&
+        !hintDismissed
 
     DeckScreen(
         uiState = uiState,
@@ -94,11 +114,28 @@ fun DeckRoute(
             val wantsPermission = direction == SwipeDirection.Right && !askedForPermission
             if (wantsPermission && needsNotificationPermission(context)) {
                 askedForPermission = true
+                permissionDialogOpen = true
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         },
         onHeartGiven = viewModel::onHeartGiven,
-        onResetConfirmed = viewModel::onResetConfirmed,
+        onResetConfirmed = {
+            // Wie bei der ersten Installation: auch der Hinweis darf wieder erscheinen.
+            hintPrefs.edit().remove(KEY_HINT_DISMISSED).apply()
+            hintDismissed = false
+            viewModel.onResetConfirmed()
+        },
+        notificationHint = if (showHint) {
+            NotificationHintActions(
+                onEnable = { context.startActivity(notificationSettingsIntent(context)) },
+                onDismiss = {
+                    hintPrefs.edit().putBoolean(KEY_HINT_DISMISSED, true).apply()
+                    hintDismissed = true
+                },
+            )
+        } else {
+            null
+        },
         onGestureGiven = viewModel::onGestureGiven,
         nameActions = NameDialogActions(
             onSubmit = viewModel::onNameSubmitted,
@@ -125,6 +162,7 @@ fun DeckScreen(
     modifier: Modifier = Modifier,
     nameActions: NameDialogActions = NameDialogActions(),
     onGestureGiven: (animalId: String) -> Unit = {},
+    notificationHint: NotificationHintActions? = null,
 ) {
     val palette = deckPalette()
     val context = LocalContext.current
@@ -174,6 +212,7 @@ fun DeckScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             DeckHeader(palette, onResetConfirmed)
+            if (notificationHint != null) NotificationHint(palette, notificationHint)
 
             BoxWithConstraints(
                 Modifier
@@ -329,6 +368,46 @@ private fun DeckControls(
     }
 }
 
+@Composable
+private fun NotificationHint(palette: DeckPalette, actions: NotificationHintActions) {
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .background(palette.card, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.notification_hint_text),
+            color = palette.ink,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+        )
+        Row(Modifier.align(Alignment.End)) {
+            TextButton(onClick = actions.onDismiss) {
+                Text(stringResource(R.string.notification_hint_dismiss), color = palette.soft)
+            }
+            TextButton(onClick = actions.onEnable) {
+                Text(
+                    stringResource(R.string.notification_hint_enable),
+                    color = palette.accent,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** Erlaubnis da und Benachrichtigungen in den Systemeinstellungen nicht abgeschaltet. */
+private fun notificationsAllowed(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        !needsNotificationPermission(context)
+
+/** Benachrichtigungs-Einstellungen genau dieser App; dort lässt sich alles einschalten. */
+private fun notificationSettingsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+
 private fun needsNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -342,5 +421,7 @@ private fun isMotionEnabled(context: Context): Boolean =
         1f,
     ) > 0f
 
+private const val UI_PREFS = "ui"
+private const val KEY_HINT_DISMISSED = "notification_hint_dismissed"
 private val SWIPE_THRESHOLD = 90.dp
 private const val CARD_RATIO = 4f / 5.3f

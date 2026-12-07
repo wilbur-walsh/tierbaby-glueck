@@ -67,6 +67,7 @@ class DeckViewModel(
             topCard = d.top.toUiState(ratings),
             underCard = d.under.toUiState(ratings),
             seenCount = seen.coerceAtLeast(INITIAL_SEEN),
+            hasCuteAnimals = ratings.values.any { it.isCute },
             namePrompt = prompt?.let {
                 NamePromptUiState(
                     animal = it.animal,

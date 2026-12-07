@@ -226,6 +226,19 @@ class DeckViewModelTest {
     }
 
     @Test
+    fun hasCuteAnimals_followsRatings() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        assertFalse(viewModel.uiState.value.hasCuteAnimals)
+
+        viewModel.onCardSwiped(SwipeDirection.Right)
+        assertTrue(viewModel.uiState.value.hasCuteAnimals)
+
+        viewModel.onResetConfirmed()
+        assertFalse(viewModel.uiState.value.hasCuteAnimals)
+    }
+
+    @Test
     fun swipeRight_whenNotSaved_schedulesNothing() = runTest {
         val viewModel = createViewModel()
         repository.failWrites = true

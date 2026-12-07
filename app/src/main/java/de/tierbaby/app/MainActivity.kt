@@ -36,12 +36,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         if (intent == null) return
-        val animalId = intent.getStringExtra(EXTRA_ANIMAL_ID) ?: return
-        launchRequest = when (intent.getStringExtra(EXTRA_KIND)) {
-            KIND_NAME_PROMPT -> LaunchRequest.NamePrompt(animalId)
-            KIND_SHOW_ANIMAL -> LaunchRequest.ShowAnimal(animalId)
-            else -> return
-        }
+        launchRequest = parseLaunchRequest(
+            entry = intent.component?.className,
+            animalId = intent.getStringExtra(EXTRA_ANIMAL_ID),
+            kind = intent.getStringExtra(EXTRA_KIND),
+        ) ?: return
         // Die Push-Nachricht wird nicht mehr gebraucht, sobald die App sie aufgreift.
         (application as TierbabyApplication).container.greetingNotifier.cancelShown()
     }
@@ -52,9 +51,35 @@ class MainActivity : ComponentActivity() {
         private const val KIND_NAME_PROMPT = "name_prompt"
         private const val KIND_SHOW_ANIMAL = "show_animal"
 
+        /** Nicht exportierter Eingang (activity-alias im Manifest), nur für Push-Nachrichten. */
+        internal const val NOTIFICATION_ENTRY = "de.tierbaby.app.NotificationLaunch"
+
+        /**
+         * Liest den Wunsch aus einer Push-Nachricht. Nur Aufrufe über [NOTIFICATION_ENTRY]
+         * zählen: Den Eingang erreicht nur die App selbst. Dieselben Extras von einer fremden
+         * App am normalen Eingang werden ignoriert, die App startet dann ganz normal.
+         */
+        internal fun parseLaunchRequest(
+            entry: String?,
+            animalId: String?,
+            kind: String?,
+        ): LaunchRequest? {
+            if (entry != NOTIFICATION_ENTRY || animalId == null) return null
+            return when (kind) {
+                KIND_NAME_PROMPT -> LaunchRequest.NamePrompt(animalId)
+                KIND_SHOW_ANIMAL -> LaunchRequest.ShowAnimal(animalId)
+                else -> null
+            }
+        }
+
         /** Öffnet die App, optional mit einem [request] aus einer Push-Nachricht. */
-        fun intent(context: Context, request: LaunchRequest? = null): Intent =
-            Intent(context, MainActivity::class.java)
+        fun intent(context: Context, request: LaunchRequest? = null): Intent {
+            val target = if (request == null) {
+                Intent(context, MainActivity::class.java)
+            } else {
+                Intent().setClassName(context, NOTIFICATION_ENTRY)
+            }
+            return target
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .apply {
                     if (request != null) {
@@ -66,5 +91,6 @@ class MainActivity : ComponentActivity() {
                         putExtra(EXTRA_KIND, kind)
                     }
                 }
+        }
     }
 }

@@ -25,6 +25,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Eingang nur für die eigenen Push-Nachrichten. Nicht exportiert: Andere Apps können
+             darüber keinen Namensdialog öffnen und kein Tierbaby nach oben holen. -->
+        <activity-alias
+            android:name=".NotificationLaunch"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- Knopf „Nicht mehr melden“ in der Push-Nachricht; nur von der eigenen App erreichbar -->
         <receiver
             android:name=".notification.StopGreetingsReceiver"

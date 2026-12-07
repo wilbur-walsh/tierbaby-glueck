@@ -54,6 +54,10 @@
     <string name="gesture_treat">Etwas sehr Leckeres geben</string>
     <string name="gesture_cuddle">Kuscheln</string>
 
+    <string name="notification_hint_text">Benachrichtigungen sind aus. Deine süßen Tierbabys können sich nicht bei dir melden.</string>
+    <string name="notification_hint_enable">Einschalten</string>
+    <string name="notification_hint_dismiss">Nicht jetzt</string>
+
     <string name="channel_greetings_name">Tägliche Grüße</string>
     <string name="channel_greetings_description">Ein Tierbaby, das du süß fandest, schickt dir einmal am Tag eine liebe Nachricht.</string>
     <string name="greeting_title">%1$s denkt an dich</string>

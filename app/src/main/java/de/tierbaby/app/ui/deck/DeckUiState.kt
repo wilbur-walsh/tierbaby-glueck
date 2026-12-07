@@ -11,6 +11,15 @@ data class DeckUiState(
     val seenCount: Long,
     /** Offener Namensdialog, sonst null. */
     val namePrompt: NamePromptUiState? = null,
+    /** Mindestens ein Tierbaby ist süß bewertet, will sich also täglich melden. */
+    val hasCuteAnimals: Boolean = false,
+)
+
+/** Hinweis, dass Benachrichtigungen aus sind; null, wenn er nicht gezeigt wird. */
+@Immutable
+data class NotificationHintActions(
+    val onEnable: () -> Unit,
+    val onDismiss: () -> Unit,
 )
 
 @Immutable
