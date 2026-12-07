@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tierbaby-Glück</string>
+    <string name="deck_hint">Nach rechts wischen = süß · Antippen für Konfetti · Herz verschenken</string>
+
+    <string name="action_next">Nächstes Baby</string>
+    <string name="action_cute">Süß! Dieses Baby meldet sich täglich</string>
+    <string name="action_heart">Herz verschenken</string>
+
+    <string name="badge_next">Bis bald!</string>
+    <string name="badge_cute">Süß!</string>
+
+    <string name="card_description">%1$s. %2$s</string>
+    <string name="card_status_cute">Meldet sich täglich bei dir.</string>
+    <string name="card_status_heart">Hat ein Herz von dir und funkelt.</string>
+    <string name="card_greets_daily">Meldet sich täglich bei dir</string>
+
+    <plurals name="seen_count">
+        <item quantity="one">Schon %d Tierbaby bewundert</item>
+        <item quantity="other">Schon %d Tierbabys bewundert</item>
+    </plurals>
+
+    <string name="action_stop_greetings">Nicht mehr melden</string>
+
+    <string name="menu_more">Weitere Optionen</string>
+    <string name="menu_reset">Alles zurücksetzen</string>
+    <string name="reset_title">Alles zurücksetzen?</string>
+    <string name="reset_text">Alle Süß-Bewertungen, Herzen und der Zähler werden gelöscht. Es kommen keine Nachrichten mehr. Das lässt sich nicht rückgängig machen.</string>
+    <string name="reset_confirm">Zurücksetzen</string>
+    <string name="reset_cancel">Abbrechen</string>
+
+    <string name="card_nickname_subtitle">dein %1$s</string>
+
+    <string name="name_prompt_question">Ich hab übrigens noch gar keinen richtigen Namen … Magst du mir einen geben? 🥺</string>
+    <string name="name_action">Namen geben</string>
+    <string name="name_dialog_title">Ein Name für %1$s</string>
+    <string name="name_dialog_text">Ich hab noch gar keinen richtigen Namen. Magst du mir einen geben?</string>
+    <string name="name_field_label">Name</string>
+    <string name="name_field_counter">%1$d/%2$d</string>
+    <string name="name_save">Speichern</string>
+    <string name="name_decline">Nein danke</string>
+    <string name="name_declined_title">Okay, %1$s ist nicht traurig.</string>
+    <string name="name_declined_text">Soll ich dich später noch einmal fragen? Dann frage ich in %1$d Nachrichten wieder.</string>
+    <string name="name_ask_later">Später fragen</string>
+    <string name="name_never_ask">Nicht mehr fragen</string>
+    <string name="name_error_empty">Bitte gib einen Namen ein.</string>
+    <string name="name_error_too_long">Höchstens %1$d Zeichen.</string>
+    <string name="name_error_characters">Bitte nur Buchstaben, Zahlen, Leerzeichen, - \' . und Emojis.</string>
+
+    <!-- Gesten werden nur als Symbole gezeigt; diese Texte liest nur der Screenreader vor -->
+    <string name="gesture_pet">Streicheln</string>
+    <string name="gesture_scratch">Kraulen</string>
+    <string name="gesture_sweet_talk">Ganz lieb zusprechen</string>
+    <string name="gesture_treat">Etwas sehr Leckeres geben</string>
+    <string name="gesture_cuddle">Kuscheln</string>
+
+    <string name="channel_greetings_name">Tägliche Grüße</string>
+    <string name="channel_greetings_description">Ein Tierbaby, das du süß fandest, schickt dir einmal am Tag eine liebe Nachricht.</string>
+    <string name="greeting_title">%1$s denkt an dich</string>
+    <string name="greeting_title_longing">%1$s vermisst dich</string>
+    <string name="longing_action">Geste schenken</string>
+</resources>

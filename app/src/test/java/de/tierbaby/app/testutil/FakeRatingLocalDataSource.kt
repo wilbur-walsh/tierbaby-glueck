@@ -1,0 +1,103 @@
+package de.tierbaby.app.testutil
+
+import de.tierbaby.app.data.local.GreetingCandidate
+import de.tierbaby.app.data.local.RatingLocalDataSource
+import de.tierbaby.app.data.model.Nickname
+import de.tierbaby.app.data.model.Rating
+
+/** Bewertungen und Nachrichten im Speicher; verhält sich wie die SQLite-Umsetzung. */
+class FakeRatingLocalDataSource(
+    private val messages: Map<String, List<String>> = emptyMap(),
+) : RatingLocalDataSource {
+
+    private data class Row(
+        var cute: Boolean = false,
+        var heart: Boolean = false,
+        var lastAt: Long = 0,
+        var lastMessage: String? = null,
+        var nickname: String? = null,
+        var greetCount: Int = 0,
+        var namePromptAt: Int = Nickname.FIRST_PROMPT_AFTER,
+        var muted: Boolean = false,
+        var lastGestureAt: Long = 0,
+        var lastLongingAt: Long = 0,
+    )
+
+    private val rows = LinkedHashMap<String, Row>()
+    var readRatingsCalls = 0
+        private set
+
+    override fun readRatings(): Map<String, Rating> {
+        readRatingsCalls++
+        return rows.mapValues {
+            Rating(isCute = it.value.cute, hasHeart = it.value.heart, nickname = it.value.nickname)
+        }
+    }
+
+    override fun markCute(animalId: String) {
+        rows.getOrPut(animalId) { Row() }.cute = true
+    }
+
+    override fun giveHeart(animalId: String) {
+        rows.getOrPut(animalId) { Row() }.heart = true
+    }
+
+    override fun unmarkCute(animalId: String) {
+        rows[animalId]?.apply {
+            cute = false
+            lastAt = 0
+            lastMessage = null
+        }
+    }
+
+    override fun deleteAllRatings() = rows.clear()
+
+    override fun readGreetingCandidates(): List<GreetingCandidate> =
+        rows.filterValues { it.cute }.map { (id, row) ->
+            GreetingCandidate(
+                animalId = id,
+                hasHeart = row.heart,
+                lastGreetedAt = row.lastAt,
+                lastMessage = row.lastMessage,
+                nickname = row.nickname,
+                greetCount = row.greetCount,
+                namePromptAt = row.namePromptAt,
+                namePromptMuted = row.muted,
+                lastGestureAt = row.lastGestureAt,
+                lastLongingAt = row.lastLongingAt,
+            )
+        }
+
+    override fun readMessages(animalId: String): List<String> = messages[animalId].orEmpty()
+
+    override fun markGreeted(
+        animalId: String,
+        atMillis: Long,
+        message: String,
+        askedForName: Boolean,
+        longedForGesture: Boolean,
+    ) {
+        rows[animalId]?.apply {
+            lastAt = atMillis
+            lastMessage = message
+            greetCount += 1
+            if (askedForName) namePromptAt = greetCount + Nickname.PROMPT_INTERVAL
+            if (longedForGesture) lastLongingAt = atMillis
+        }
+    }
+
+    override fun setNickname(animalId: String, name: String, atMillis: Long) {
+        rows.getOrPut(animalId) { Row() }.apply {
+            nickname = name
+            if (lastGestureAt == 0L) lastGestureAt = atMillis
+        }
+    }
+
+    override fun recordGesture(animalId: String, atMillis: Long) {
+        rows[animalId]?.lastGestureAt = atMillis
+    }
+
+    override fun muteNamePrompt(animalId: String) {
+        rows[animalId]?.muted = true
+    }
+}

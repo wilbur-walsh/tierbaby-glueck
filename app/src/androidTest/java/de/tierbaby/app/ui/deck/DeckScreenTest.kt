@@ -1,0 +1,227 @@
+package de.tierbaby.app.ui.deck
+
+import android.content.Context
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tierbaby.app.R
+import de.tierbaby.app.data.model.ANIMALS
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Prüft u. a. die KPI „max. 3 Klicks“: jede Hauptaktion ist mit einem Tipp erreichbar. */
+@RunWith(AndroidJUnit4::class)
+class DeckScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val state = DeckUiState(
+        topCard = CardUiState(0, ANIMALS[0], "Oben", isCute = true),
+        underCard = CardUiState(1, ANIMALS[1], "Unten"),
+        seenCount = 3,
+    )
+
+    @Test
+    fun showsTopCardStatusAndCounter() {
+        composeRule.setContent {
+            DeckScreen(uiState = state, onCardSwiped = {}, onHeartGiven = {}, onResetConfirmed = {})
+        }
+        composeRule.onNodeWithText(context.getString(R.string.card_greets_daily)).assertExists()
+        val counter = context.resources.getQuantityString(R.plurals.seen_count, 3, 3L)
+        composeRule.onNodeWithText(counter).assertExists()
+    }
+
+    @Test
+    fun cuteButton_swipesRightWithOneClick() {
+        val swipes = mutableListOf<SwipeDirection>()
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = { swipes += it },
+                onHeartGiven = {},
+                onResetConfirmed = {},
+            )
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_cute))
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000) { swipes.isNotEmpty() }
+        assertEquals(listOf(SwipeDirection.Right), swipes)
+    }
+
+    @Test
+    fun nextButton_swipesLeftWithOneClick() {
+        val swipes = mutableListOf<SwipeDirection>()
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = { swipes += it },
+                onHeartGiven = {},
+                onResetConfirmed = {},
+            )
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_next))
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000) { swipes.isNotEmpty() }
+        assertEquals(listOf(SwipeDirection.Left), swipes)
+    }
+
+    @Test
+    fun heartButton_givesHeartWithOneClick() {
+        var hearts = 0
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = {},
+                onHeartGiven = { hearts++ },
+                onResetConfirmed = {},
+            )
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_heart))
+            .assertHasClickAction()
+            .performClick()
+        assertEquals(1, hearts)
+    }
+
+    @Test
+    fun reset_isReachableInThreeClicks_andNeedsConfirmation() {
+        var resets = 0
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = { resets++ },
+            )
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.menu_more))
+            .performClick() // 1
+        composeRule.onNodeWithText(context.getString(R.string.menu_reset)).performClick() // 2
+        assertEquals(0, resets) // ohne Bestätigung passiert nichts
+        composeRule.onNodeWithText(context.getString(R.string.reset_confirm)).performClick() // 3
+        assertEquals(1, resets)
+    }
+
+    @Test
+    fun reset_canBeCancelled() {
+        var resets = 0
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = { resets++ },
+            )
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.menu_more))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.menu_reset)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.reset_cancel)).performClick()
+        assertEquals(0, resets)
+    }
+
+    @Test
+    fun nameDialog_validatesBeforeSaving() {
+        val saved = mutableListOf<String>()
+        val prompt = NamePromptUiState(animal = ANIMALS[0], hasHeart = false)
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state.copy(namePrompt = prompt),
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                nameActions = NameDialogActions(onSubmit = { saved += it }),
+            )
+        }
+        val save = composeRule.onNodeWithText(context.getString(R.string.name_save))
+        save.assertIsNotEnabled() // leer
+
+        val field = composeRule.onNodeWithText(context.getString(R.string.name_field_label))
+        field.performTextInput("<Mausi>")
+        save.assertIsNotEnabled()
+        composeRule.onNodeWithText(context.getString(R.string.name_error_characters))
+            .assertExists()
+
+        field.performTextClearance()
+        field.performTextInput("Mausi")
+        save.assertIsEnabled().performClick()
+        assertEquals(listOf("Mausi"), saved)
+    }
+
+    @Test
+    fun nameDialog_declineOffersLaterOrNever() {
+        var declined = 0
+        val prompt = NamePromptUiState(
+            animal = ANIMALS[0],
+            hasHeart = false,
+            step = NamePromptStep.Declined,
+        )
+        var never = 0
+        composeRule.setContent {
+            DeckScreen(
+                uiState = state.copy(namePrompt = prompt),
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                nameActions = NameDialogActions(
+                    onDecline = { declined++ },
+                    onNeverAsk = { never++ },
+                ),
+            )
+        }
+        composeRule.onNodeWithText(context.getString(R.string.name_ask_later)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.name_never_ask)).performClick()
+        assertEquals(1, never)
+        assertEquals(0, declined)
+    }
+
+    @Test
+    fun gestures_areHidden_forAnimalWithoutName() {
+        composeRule.setContent {
+            DeckScreen(uiState = state, onCardSwiped = {}, onHeartGiven = {}, onResetConfirmed = {})
+        }
+        Gesture.entries.forEach {
+            composeRule.onNodeWithContentDescription(context.getString(it.description))
+                .assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun gestures_areShown_asSymbols_forAnimalWithName() {
+        val named = state.copy(
+            topCard = state.topCard.copy(nickname = "Mausi", gestures = Gesture.entries),
+        )
+        val gestures = mutableListOf<String>()
+        composeRule.setContent {
+            DeckScreen(
+                uiState = named,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                onGestureGiven = { gestures += it },
+            )
+        }
+        Gesture.entries.forEach {
+            composeRule.onNodeWithContentDescription(context.getString(it.description))
+                .assertHasClickAction()
+            // nur Symbole: kein sichtbarer Text
+            composeRule.onNodeWithText(context.getString(it.description)).assertDoesNotExist()
+        }
+        composeRule.onNodeWithContentDescription(context.getString(Gesture.Treat.description))
+            .performClick()
+        composeRule.onNodeWithText("Mausi").assertExists()
+        assertEquals(listOf(ANIMALS[0].id), gestures)
+    }
+}

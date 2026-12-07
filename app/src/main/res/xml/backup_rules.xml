@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8 bis 11: dieselbe Regel wie in data_extraction_rules.xml. -->
+<full-backup-content>
+    <include domain="database" path="tierbaby.db" />
+</full-backup-content>

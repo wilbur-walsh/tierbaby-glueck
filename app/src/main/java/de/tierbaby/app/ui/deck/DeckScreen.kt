@@ -1,0 +1,344 @@
+package de.tierbaby.app.ui.deck
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tierbaby.app.LaunchRequest
+import de.tierbaby.app.R
+import de.tierbaby.app.ui.components.ParticleLayer
+import de.tierbaby.app.ui.components.ParticleSystem
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+
+/**
+ * Bildschirm-Einstieg: holt das ViewModel und reicht nur Zustand und Aktionen weiter.
+ * Fragt nach der Benachrichtigungs-Erlaubnis genau dann, wenn sie gebraucht wird:
+ * beim ersten Tierbaby, das als süß bewertet wird.
+ */
+@Composable
+fun DeckRoute(
+    modifier: Modifier = Modifier,
+    launchRequest: LaunchRequest? = null,
+    onLaunchRequestHandled: () -> Unit = {},
+    viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Aus einer Push-Nachricht: Namensdialog öffnen oder das Tierbaby zeigen
+    LaunchedEffect(launchRequest) {
+        when (launchRequest) {
+            is LaunchRequest.NamePrompt -> viewModel.onNamePromptRequested(launchRequest.animalId)
+            is LaunchRequest.ShowAnimal -> viewModel.onShowAnimalRequested(launchRequest.animalId)
+            null -> return@LaunchedEffect
+        }
+        onLaunchRequestHandled()
+    }
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        // Ablehnung ist in Ordnung: die App läuft weiter, nur die tägliche Nachricht entfällt.
+    }
+    var askedForPermission by rememberSaveable { mutableStateOf(false) }
+
+    DeckScreen(
+        uiState = uiState,
+        modifier = modifier,
+        onCardSwiped = { direction ->
+            viewModel.onCardSwiped(direction)
+            val wantsPermission = direction == SwipeDirection.Right && !askedForPermission
+            if (wantsPermission && needsNotificationPermission(context)) {
+                askedForPermission = true
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onHeartGiven = viewModel::onHeartGiven,
+        onResetConfirmed = viewModel::onResetConfirmed,
+        onGestureGiven = viewModel::onGestureGiven,
+        nameActions = NameDialogActions(
+            onSubmit = viewModel::onNameSubmitted,
+            onDecline = viewModel::onNameDeclined,
+            onAskLater = viewModel::onAskLater,
+            onNeverAsk = viewModel::onNeverAskAgain,
+            onDismiss = viewModel::onNamePromptDismissed,
+        ),
+    )
+}
+
+/**
+ * Zustandslose Oberfläche (Unidirectional Data Flow): zeigt [uiState] an und meldet
+ * Aktionen über [onCardSwiped] (rechts = süß), [onHeartGiven] und [onResetConfirmed].
+ * Konfetti und Herzchenregen sind reine UI-Effekte.
+ */
+@Composable
+fun DeckScreen(
+    uiState: DeckUiState,
+    onCardSwiped: (SwipeDirection) -> Unit,
+    onHeartGiven: () -> Unit,
+    onResetConfirmed: () -> Unit,
+    modifier: Modifier = Modifier,
+    nameActions: NameDialogActions = NameDialogActions(),
+    onGestureGiven: (animalId: String) -> Unit = {},
+) {
+    val palette = deckPalette()
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val motion = remember { isMotionEnabled(context) }
+    val particles = remember { ParticleSystem() }
+    // Im Hintergrund: Teilchen verwerfen, damit weder Speicher noch Frames belegt bleiben
+    LifecycleStartEffect(particles) {
+        onStopOrDispose { particles.clear() }
+    }
+    val scope = rememberCoroutineScope()
+
+    val top = uiState.topCard
+    val swipe = with(density) {
+        rememberSwipeCardState(
+            key = top.key,
+            thresholdPx = SWIPE_THRESHOLD.toPx(),
+            liftPx = 40.dp.toPx(),
+            hopPx = 14.dp.toPx(),
+        )
+    }
+    val joy = rememberJoyState(top.key)
+    var cardOrigin by remember { mutableStateOf(Offset.Zero) }
+    var heartCenter by remember { mutableStateOf(Offset.Zero) }
+    var screenWidth by remember { mutableFloatStateOf(1000f) }
+
+    fun flyOut(direction: SwipeDirection) {
+        val sign = if (direction == SwipeDirection.Right) 1f else -1f
+        scope.launch {
+            if (swipe.flyOut(sign, screenWidth * 1.3f)) onCardSwiped(direction)
+        }
+    }
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .onSizeChanged {
+                screenWidth = it.width.toFloat()
+                particles.setBounds(it.width.toFloat(), it.height.toFloat(), density.density)
+            },
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            DeckHeader(palette, onResetConfirmed)
+
+            BoxWithConstraints(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val cardWidth: Dp =
+                    minOf(maxWidth * 0.94f, 370.dp, maxHeight * 0.92f * CARD_RATIO)
+                val cardSize = Modifier.size(cardWidth, cardWidth / CARD_RATIO)
+
+                // Karte darunter: wächst mit, während die obere weggezogen wird
+                key(uiState.underCard.key) {
+                    AnimalCard(
+                        card = uiState.underCard,
+                        palette = palette,
+                        animate = motion,
+                        modifier = cardSize.graphicsLayer {
+                            // Erst hier lesen: beim Ziehen wird nur neu gezeichnet
+                            val p = abs(swipe.progress)
+                            val s = 0.93f + 0.07f * p
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - p) * 16.dp.toPx()
+                            rotationZ = (1f - p) * 2f
+                        },
+                    )
+                }
+                key(top.key) {
+                    AnimalCard(
+                        card = top,
+                        palette = palette,
+                        animate = motion,
+                        swipeProgress = { swipe.progress },
+                        joy = joy,
+                        onGesture = { gesture ->
+                            onGestureGiven(top.animal.id)
+                            scope.launch { joy.play(gesture) }
+                            scope.launch { swipe.celebrate() }
+                        },
+                        modifier = cardSize
+                            .onGloballyPositioned { cardOrigin = it.positionInRoot() }
+                            .swipeable(
+                                state = swipe,
+                                onTap = { position ->
+                                    val at = cardOrigin + position
+                                    particles.confetti(at.x, at.y)
+                                    scope.launch { swipe.bounce() }
+                                },
+                                onFling = { right ->
+                                    val direction =
+                                        if (right) SwipeDirection.Right else SwipeDirection.Left
+                                    flyOut(direction)
+                                },
+                                onSettle = { scope.launch { swipe.settle() } },
+                            ),
+                    )
+                }
+            }
+
+            DeckControls(
+                palette = palette,
+                onNext = { flyOut(SwipeDirection.Left) },
+                onCute = { flyOut(SwipeDirection.Right) },
+                onHeart = {
+                    particles.hearts(heartCenter.x, heartCenter.y)
+                    onHeartGiven()
+                },
+                onHeartPositioned = { heartCenter = it },
+            )
+
+            val seen = uiState.seenCount
+            Text(
+                text = context.resources.getQuantityString(
+                    R.plurals.seen_count,
+                    seen.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    seen,
+                ),
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                color = palette.soft,
+                fontSize = 14.sp,
+            )
+        }
+        ParticleLayer(particles, Modifier.fillMaxSize())
+    }
+
+    uiState.namePrompt?.let { prompt ->
+        NameDialog(prompt = prompt, palette = palette, animate = motion, actions = nameActions)
+    }
+}
+
+@Composable
+private fun DeckHeader(palette: DeckPalette, onResetConfirmed: () -> Unit) {
+    Box(Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.app_name),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = 18.dp, start = 56.dp, end = 56.dp),
+            color = palette.ink,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        ResetMenu(
+            palette = palette,
+            onResetConfirmed = onResetConfirmed,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 4.dp),
+        )
+    }
+    Text(
+        text = stringResource(R.string.deck_hint),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+        color = palette.soft,
+        fontSize = 15.sp,
+        textAlign = TextAlign.Center,
+        lineHeight = 20.sp,
+    )
+}
+
+@Composable
+private fun DeckControls(
+    palette: DeckPalette,
+    onNext: () -> Unit,
+    onCute: () -> Unit,
+    onHeart: () -> Unit,
+    onHeartPositioned: (Offset) -> Unit,
+) {
+    Row(
+        Modifier.padding(top = 6.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundButton(60.dp, palette.card, stringResource(R.string.action_next), onNext) {
+            Chevron(palette.ink, left = true)
+        }
+        RoundButton(
+            size = 74.dp,
+            color = palette.accent,
+            label = stringResource(R.string.action_heart),
+            onClick = onHeart,
+            modifier = Modifier.onGloballyPositioned {
+                val p = it.positionInRoot()
+                onHeartPositioned(Offset(p.x + it.size.width / 2f, p.y))
+            },
+        ) { HeartIcon() }
+        RoundButton(60.dp, palette.card, stringResource(R.string.action_cute), onCute) {
+            Chevron(palette.ink, left = false)
+        }
+    }
+}
+
+private fun needsNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+
+/** Systemeinstellung „Animationen entfernen“ respektieren. */
+private fun isMotionEnabled(context: Context): Boolean =
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) > 0f
+
+private val SWIPE_THRESHOLD = 90.dp
+private const val CARD_RATIO = 4f / 5.3f
