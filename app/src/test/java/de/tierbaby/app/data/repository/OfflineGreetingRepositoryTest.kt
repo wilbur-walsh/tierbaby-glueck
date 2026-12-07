@@ -3,6 +3,7 @@ package de.tierbaby.app.data.repository
 import de.tierbaby.app.data.local.Validation
 import de.tierbaby.app.data.model.ANIMALS
 import de.tierbaby.app.data.model.GREETINGS
+import de.tierbaby.app.data.model.Greeting
 import de.tierbaby.app.data.model.Longing
 import de.tierbaby.app.testutil.FakeRatingLocalDataSource
 import kotlin.random.Random
@@ -35,13 +36,13 @@ class OfflineGreetingRepositoryTest {
     @Test
     fun noCuteAnimal_noGreeting() = runTest {
         dataSource.giveHeart(kitten.id) // Herz allein reicht nicht
-        assertNull(createRepository().pickDailyGreeting(nowMillis = 1_000))
+        assertNull(createRepository().greet(nowMillis = 1_000))
     }
 
     @Test
     fun greeting_comesFromCuteAnimal_withOneOfItsMessages() = runTest {
         dataSource.markCute(kitten.id)
-        val greeting = createRepository().pickDailyGreeting(nowMillis = 1_000)!!
+        val greeting = createRepository().greet(nowMillis = 1_000)!!
         assertEquals(kitten, greeting.animal)
         assertTrue(greeting.message in GREETINGS.getValue(kitten.id))
     }
@@ -51,9 +52,9 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(kitten.id)
         dataSource.markCute(puppy.id)
         val repository = createRepository()
-        val first = repository.pickDailyGreeting(nowMillis = 1_000)!!.animal
-        val second = repository.pickDailyGreeting(nowMillis = 2_000)!!.animal
-        val third = repository.pickDailyGreeting(nowMillis = 3_000)!!.animal
+        val first = repository.greet(nowMillis = 1_000)!!.animal
+        val second = repository.greet(nowMillis = 2_000)!!.animal
+        val third = repository.greet(nowMillis = 3_000)!!.animal
         assertNotEquals(first, second)
         assertEquals(first, third)
     }
@@ -62,9 +63,9 @@ class OfflineGreetingRepositoryTest {
     fun sameMessage_neverTwiceInARow() = runTest {
         dataSource.markCute(kitten.id)
         val repository = createRepository()
-        var previous = repository.pickDailyGreeting(nowMillis = 1)!!.message
+        var previous = repository.greet(nowMillis = 1)!!.message
         for (day in 2L..60L) {
-            val message = repository.pickDailyGreeting(nowMillis = day)!!.message
+            val message = repository.greet(nowMillis = day)!!.message
             assertNotEquals(previous, message)
             previous = message
         }
@@ -74,7 +75,7 @@ class OfflineGreetingRepositoryTest {
     fun greeting_carriesHeart_forSparklingPicture() = runTest {
         dataSource.markCute(kitten.id)
         dataSource.giveHeart(kitten.id)
-        assertTrue(createRepository().pickDailyGreeting(nowMillis = 1)!!.hasHeart)
+        assertTrue(createRepository().greet(nowMillis = 1)!!.hasHeart)
     }
 
     @Test
@@ -90,7 +91,7 @@ class OfflineGreetingRepositoryTest {
     fun nameQuestion_comesWithThirdMessage() = runTest {
         dataSource.markCute(kitten.id)
         val repository = createRepository()
-        val asks = (1L..3L).map { repository.pickDailyGreeting(nowMillis = it)!!.asksForName }
+        val asks = (1L..3L).map { repository.greet(nowMillis = it)!!.asksForName }
         assertEquals(listOf(false, false, true), asks)
     }
 
@@ -99,7 +100,7 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(kitten.id)
         val repository = createRepository()
         val askedAt = (1L..18L).filter {
-            repository.pickDailyGreeting(nowMillis = it)!!.asksForName
+            repository.greet(nowMillis = it)!!.asksForName
         }
         assertEquals(listOf(3L, 8L, 13L, 18L), askedAt)
     }
@@ -108,9 +109,9 @@ class OfflineGreetingRepositoryTest {
     fun neverAskedAgain_afterMuting() = runTest {
         dataSource.markCute(kitten.id)
         val repository = createRepository()
-        repeat(3) { day -> repository.pickDailyGreeting(nowMillis = day.toLong() + 1) }
+        repeat(3) { day -> repository.greet(nowMillis = day.toLong() + 1) }
         dataSource.muteNamePrompt(kitten.id)
-        val later = (4L..30L).map { repository.pickDailyGreeting(nowMillis = it)!!.asksForName }
+        val later = (4L..30L).map { repository.greet(nowMillis = it)!!.asksForName }
         assertTrue(later.none { it })
     }
 
@@ -119,7 +120,7 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(kitten.id)
         dataSource.setNickname(kitten.id, "Mausi", atMillis = 1)
         val repository = createRepository()
-        val greetings = (1L..10L).map { repository.pickDailyGreeting(nowMillis = it)!! }
+        val greetings = (1L..10L).map { repository.greet(nowMillis = it)!! }
         assertTrue(greetings.none { it.asksForName })
         assertEquals("Mausi", greetings.first().displayName)
     }
@@ -130,7 +131,7 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(puppy.id)
         val repository = createRepository()
         // abwechselnd: nach 6 Nachrichten hat jedes Tier 3 geschickt
-        val greetings = (1L..6L).map { repository.pickDailyGreeting(nowMillis = it)!! }
+        val greetings = (1L..6L).map { repository.greet(nowMillis = it)!! }
         assertEquals(2, greetings.count { it.asksForName })
         assertTrue(greetings.take(4).none { it.asksForName })
     }
@@ -143,8 +144,8 @@ class OfflineGreetingRepositoryTest {
         dataSource.setNickname(kitten.id, "Mausi", atMillis = 0 + day)
         val repository = createRepository()
 
-        val early = repository.pickDailyGreeting(nowMillis = day * 3)!!
-        val longing = repository.pickDailyGreeting(nowMillis = day * 4)!!
+        val early = repository.greet(nowMillis = day * 3)!!
+        val longing = repository.greet(nowMillis = day * 4)!!
 
         assertFalse(early.longsForGesture)
         assertTrue(longing.longsForGesture)
@@ -158,7 +159,7 @@ class OfflineGreetingRepositoryTest {
         dataSource.setNickname(kitten.id, "Mausi", atMillis = day)
         val repository = createRepository()
         val longs = (4L..12L).map {
-            repository.pickDailyGreeting(nowMillis = it * day)!!.longsForGesture
+            repository.greet(nowMillis = it * day)!!.longsForGesture
         }
         // Tag 4 bittet, dann erst wieder nach 3 Tagen: Tag 7 und Tag 10
         assertEquals(listOf(true, false, false, true, false, false, true, false, false), longs)
@@ -170,8 +171,8 @@ class OfflineGreetingRepositoryTest {
         dataSource.setNickname(kitten.id, "Mausi", atMillis = day)
         val repository = createRepository()
         dataSource.recordGesture(kitten.id, atMillis = day * 3)
-        assertFalse(repository.pickDailyGreeting(nowMillis = day * 5)!!.longsForGesture)
-        assertTrue(repository.pickDailyGreeting(nowMillis = day * 6)!!.longsForGesture)
+        assertFalse(repository.greet(nowMillis = day * 5)!!.longsForGesture)
+        assertTrue(repository.greet(nowMillis = day * 6)!!.longsForGesture)
     }
 
     @Test
@@ -179,7 +180,7 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(kitten.id)
         val repository = createRepository()
         val longs = (1L..20L).map {
-            repository.pickDailyGreeting(nowMillis = it * day)!!.longsForGesture
+            repository.greet(nowMillis = it * day)!!.longsForGesture
         }
         assertTrue(longs.none { it })
     }
@@ -190,8 +191,27 @@ class OfflineGreetingRepositoryTest {
         dataSource.markCute(puppy.id)
         dataSource.setNickname(kitten.id, "Mausi", atMillis = day)
         val repository = createRepository()
-        val greeting = repository.pickDailyGreeting(nowMillis = day * 4)!!
+        val greeting = repository.greet(nowMillis = day * 4)!!
         assertEquals(kitten, greeting.animal)
         assertTrue(greeting.longsForGesture)
     }
+
+    @Test
+    fun picking_aloneStoresNothing_onlyMarkGreetedCounts() = runTest {
+        dataSource.markCute(kitten.id)
+        val repository = createRepository()
+
+        val greeting = repository.pickDailyGreeting(nowMillis = 1_000)!!
+        assertEquals(0, dataSource.readGreetingCandidates().single().greetCount)
+
+        repository.markGreeted(greeting, nowMillis = 1_000)
+        val stored = dataSource.readGreetingCandidates().single()
+        assertEquals(1, stored.greetCount)
+        assertEquals(greeting.message, stored.lastMessage)
+        assertEquals(1_000L, stored.lastGreetedAt)
+    }
+
+    /** Wie der Worker: auswählen, anzeigen, danach als gesendet merken. */
+    private suspend fun OfflineGreetingRepository.greet(nowMillis: Long): Greeting? =
+        pickDailyGreeting(nowMillis)?.also { markGreeted(it, nowMillis) }
 }

@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import de.tierbaby.app.LaunchRequest
 import de.tierbaby.app.MainActivity
 import de.tierbaby.app.R
+import de.tierbaby.app.data.model.ANIMALS
 import de.tierbaby.app.data.model.Greeting
 import de.tierbaby.app.ui.components.renderAnimalBitmap
 
@@ -89,7 +90,8 @@ class AndroidGreetingNotifier(private val context: Context) : GreetingNotifier {
                     .bigLargeIcon(null as Bitmap?)
                     .setSummaryText(text),
             )
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openApp)
             .setAutoCancel(true)
         if (greeting.asksForName) {
@@ -123,8 +125,10 @@ class AndroidGreetingNotifier(private val context: Context) : GreetingNotifier {
             .putExtra(StopGreetingsReceiver.EXTRA_ANIMAL_ID, greeting.animal.id)
         val pending = PendingIntent.getBroadcast(
             context,
-            // eigener Request-Code pro Tier, damit Android die Extras nicht vermischt
-            greeting.animal.id.hashCode(),
+            // eigener Request-Code pro Tier (Platz im Katalog, kollisionsfrei), damit Android
+            // die Extras nicht vermischt
+            STOP_REQUEST_BASE + ANIMALS.indexOfFirst { it.id == greeting.animal.id }
+                .coerceAtLeast(0),
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -148,6 +152,7 @@ class AndroidGreetingNotifier(private val context: Context) : GreetingNotifier {
         const val CHANNEL_ID = "daily_greetings"
         const val NOTIFICATION_ID = 1
         const val REQUEST_OPEN_APP = 0
+        const val STOP_REQUEST_BASE = 1000
         const val LARGE_ICON_DP = 64
         const val PICTURE_DP = 240
     }

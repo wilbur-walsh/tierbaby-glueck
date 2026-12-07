@@ -35,8 +35,9 @@ class DailyGreetingWorker(
         // falls die Erlaubnis inzwischen erteilt wurde.
         if (!notifier.canPost()) return planNext(greetedToday = true)
 
+        val millis = current.toInstant().toEpochMilli()
         val greeting = try {
-            greetingRepository.pickDailyGreeting(current.toInstant().toEpochMilli())
+            greetingRepository.pickDailyGreeting(millis)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -50,8 +51,18 @@ class DailyGreetingWorker(
         try {
             notifier.post(greeting)
         } catch (e: RuntimeException) {
-            // Eine fehlgeschlagene Nachricht darf die tägliche Kette nicht beenden.
+            // Eine fehlgeschlagene Nachricht darf die tägliche Kette nicht beenden. Sie wird
+            // nicht als gesendet gemerkt: Namensfrage und Reihenfolge gehen nicht verloren.
             Log.w(TAG, "Push-Nachricht konnte nicht angezeigt werden", e)
+            return planNext(greetedToday = true)
+        }
+        try {
+            greetingRepository.markGreeted(greeting, millis)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Angezeigt, aber nicht gemerkt: morgen ist schlimmstenfalls dasselbe Tier dran.
+            Log.w(TAG, "Gesendete Nachricht konnte nicht gespeichert werden", e)
         }
         return planNext(greetedToday = true)
     }

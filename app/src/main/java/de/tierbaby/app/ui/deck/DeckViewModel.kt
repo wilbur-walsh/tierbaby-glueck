@@ -1,6 +1,8 @@
 package de.tierbaby.app.ui.deck
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -36,6 +38,7 @@ class DeckViewModel(
     private val greetingScheduler: GreetingScheduler,
     private val resetApp: ResetAppUseCase,
     private val random: Random = Random.Default,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private var lineBook: LineBook = repository.defaultLines
@@ -51,7 +54,8 @@ class DeckViewModel(
 
     /** Welches Tier gerade nach einem Namen fragt; der Schritt ergibt sich daraus. */
     private data class NamePrompt(val animal: Animal, val step: NamePromptStep)
-    private val namePrompt = MutableStateFlow<NamePrompt?>(null)
+    // Überlebt auch, wenn Android die App im Hintergrund beendet: die offene Frage bleibt.
+    private val namePrompt = MutableStateFlow(restoreNamePrompt())
 
     val uiState: StateFlow<DeckUiState> = combine(
         deck,
@@ -84,6 +88,12 @@ class DeckViewModel(
     init {
         viewModelScope.launch {
             repository.getLinesStream().collect { if (it.isNotEmpty()) lineBook = it }
+        }
+        viewModelScope.launch {
+            namePrompt.collect {
+                savedState[KEY_PROMPT_ANIMAL] = it?.animal?.id
+                savedState[KEY_PROMPT_STEP] = it?.step?.name
+            }
         }
         viewModelScope.launch { repository.recordSeen() } // die erste Karte zählt mit
         viewModelScope.launch {
@@ -191,6 +201,15 @@ class DeckViewModel(
         namePrompt.value = null
     }
 
+    private fun restoreNamePrompt(): NamePrompt? {
+        val id = savedState.get<String>(KEY_PROMPT_ANIMAL) ?: return null
+        val animal = repository.animals.firstOrNull { it.id == id } ?: return null
+        val step = NamePromptStep.entries
+            .firstOrNull { it.name == savedState.get<String>(KEY_PROMPT_STEP) }
+            ?: NamePromptStep.AskForName
+        return NamePrompt(animal, step)
+    }
+
     /** Ziehen ohne Zurücklegen: jedes Tier einmal pro Runde, nie zweimal direkt hintereinander. */
     private fun drawAnimal(): Animal {
         if (drawPile.isEmpty()) {
@@ -231,6 +250,8 @@ class DeckViewModel(
     companion object {
         private const val INITIAL_SEEN = 1L
         private const val OWN_LINE_SHARE = 0.6f
+        private const val KEY_PROMPT_ANIMAL = "namePromptAnimal"
+        private const val KEY_PROMPT_STEP = "namePromptStep"
 
         val Factory = viewModelFactory {
             initializer {
@@ -239,6 +260,7 @@ class DeckViewModel(
                     repository = container.tierbabyRepository,
                     greetingScheduler = container.greetingScheduler,
                     resetApp = container.resetApp,
+                    savedState = createSavedStateHandle(),
                 )
             }
         }

@@ -31,17 +31,26 @@ class DailyGreetingWorkerTest {
         private val broken: Boolean = false,
     ) : GreetingRepository {
         var picks = 0
+        val marked = mutableListOf<Greeting>()
         override suspend fun pickDailyGreeting(nowMillis: Long): Greeting? {
             picks++
             if (broken) throw SQLiteException("Datenbank gesperrt")
             return greeting
         }
+
+        override suspend fun markGreeted(greeting: Greeting, nowMillis: Long) {
+            marked += greeting
+        }
     }
 
-    private class FakeNotifier(private val allowed: Boolean) : GreetingNotifier {
+    private class FakeNotifier(
+        private val allowed: Boolean,
+        private val broken: Boolean = false,
+    ) : GreetingNotifier {
         val posted = mutableListOf<Greeting>()
         override fun canPost() = allowed
         override fun post(greeting: Greeting) {
+            if (broken) throw IllegalStateException("Anzeige fehlgeschlagen")
             posted += greeting
         }
 
@@ -137,5 +146,20 @@ class DailyGreetingWorkerTest {
         // success statt retry: ein erneuter Lauf würde ein zweites Mal senden
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals(listOf(greeting), notifier.posted)
+    }
+
+    @Test
+    fun shownGreeting_isMarkedAsSent() = runBlocking {
+        val repository = FakeGreetingRepository(greeting)
+        worker(repository, FakeNotifier(allowed = true)).doWork()
+        assertEquals(listOf(greeting), repository.marked)
+    }
+
+    @Test
+    fun failedPost_isNotMarkedAsSent_butChainContinues() = runBlocking {
+        val repository = FakeGreetingRepository(greeting)
+        worker(repository, FakeNotifier(allowed = true, broken = true)).doWork()
+        assertTrue(repository.marked.isEmpty()) // Namensfrage & Reihenfolge bleiben erhalten
+        assertEquals(listOf(true), scheduler.nextCalls)
     }
 }

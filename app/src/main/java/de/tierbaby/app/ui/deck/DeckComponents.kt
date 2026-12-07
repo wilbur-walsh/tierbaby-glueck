@@ -176,7 +176,7 @@ internal fun AnimalCard(
             if (joy != null) {
                 Canvas(Modifier.matchParentSize()) { drawJoySymbols(joy.symbols, joy.progress) }
             }
-            if (showGestures && onGesture != null) {
+            if (showGestures) {
                 GestureBar(
                     gestures = card.gestures,
                     onGesture = onGesture,

@@ -1,6 +1,7 @@
 package de.tierbaby.app.ui.deck
 
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -77,16 +78,19 @@ class SwipeCardState(
         launch { animate(offsetY, 0f, animationSpec = spec) { v, _ -> offsetY = v } }
     }
 
+    /** Nur ein Hüpfer zur Zeit: ein neuer bricht den laufenden ab, statt ihn zu überlagern. */
+    private val hopMutex = MutatorMutex()
+
     /** Freudensprünge nach einer lieben Geste: einmal hoch, einmal etwas kleiner. */
-    suspend fun celebrate() {
+    suspend fun celebrate() = hopMutex.mutate {
         for (height in floatArrayOf(hopPx * 1.8f, hopPx * 1.1f)) {
             animate(hop, -height, animationSpec = tween(150)) { v, _ -> hop = v }
             animate(-height, 0f, animationSpec = spring(dampingRatio = 0.5f)) { v, _ -> hop = v }
         }
     }
 
-    suspend fun bounce() {
-        animate(0f, -hopPx, animationSpec = tween(130)) { v, _ -> hop = v }
+    suspend fun bounce() = hopMutex.mutate {
+        animate(hop, -hopPx, animationSpec = tween(130)) { v, _ -> hop = v }
         animate(-hopPx, 0f, animationSpec = spring(dampingRatio = 0.4f)) { v, _ -> hop = v }
     }
 

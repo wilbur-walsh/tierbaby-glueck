@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,7 +113,8 @@ fun DeckRoute(
 /**
  * Zustandslose Oberfläche (Unidirectional Data Flow): zeigt [uiState] an und meldet
  * Aktionen über [onCardSwiped] (rechts = süß), [onHeartGiven] und [onResetConfirmed].
- * Konfetti und Herzchenregen sind reine UI-Effekte.
+ * Konfetti und Herzchenregen sind reine UI-Effekte; bei „Animationen entfernen“ entfallen sie.
+ * Die übrigen Compose-Animationen folgen der Systemeinstellung von selbst.
  */
 @Composable
 fun DeckScreen(
@@ -219,7 +221,7 @@ fun DeckScreen(
                                 state = swipe,
                                 onTap = { position ->
                                     val at = cardOrigin + position
-                                    particles.confetti(at.x, at.y)
+                                    if (motion) particles.confetti(at.x, at.y)
                                     scope.launch { swipe.bounce() }
                                 },
                                 onFling = { right ->
@@ -238,7 +240,7 @@ fun DeckScreen(
                 onNext = { flyOut(SwipeDirection.Left) },
                 onCute = { flyOut(SwipeDirection.Right) },
                 onHeart = {
-                    particles.hearts(heartCenter.x, heartCenter.y)
+                    if (motion) particles.hearts(heartCenter.x, heartCenter.y)
                     onHeartGiven()
                 },
                 onHeartPositioned = { heartCenter = it },
@@ -246,7 +248,7 @@ fun DeckScreen(
 
             val seen = uiState.seenCount
             Text(
-                text = context.resources.getQuantityString(
+                text = pluralStringResource(
                     R.plurals.seen_count,
                     seen.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                     seen,

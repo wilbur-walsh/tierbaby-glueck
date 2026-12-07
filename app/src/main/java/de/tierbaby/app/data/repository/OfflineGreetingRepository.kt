@@ -37,6 +37,17 @@ class OfflineGreetingRepository(
     override suspend fun pickDailyGreeting(nowMillis: Long): Greeting? =
         withContext(ioDispatcher) { pick(nowMillis) }
 
+    override suspend fun markGreeted(greeting: Greeting, nowMillis: Long) =
+        withContext(ioDispatcher) {
+            ratingSource.markGreeted(
+                animalId = greeting.animal.id,
+                atMillis = nowMillis.coerceAtLeast(0L),
+                message = greeting.message,
+                askedForName = greeting.asksForName,
+                longedForGesture = greeting.longsForGesture,
+            )
+        }
+
     private fun pick(nowMillis: Long): Greeting? {
         val now = nowMillis.coerceAtLeast(0L)
         val candidates = ratingSource.readGreetingCandidates()
@@ -45,7 +56,7 @@ class OfflineGreetingRepository(
 
         // Sehnsucht geht vor: Wer lange keine Geste bekam, darf heute lieb darum bitten.
         val longing = candidates.filter { isLonging(it, now) }
-        if (longing.isNotEmpty()) return longingGreeting(longing, now)
+        if (longing.isNotEmpty()) return longingGreeting(longing)
 
         // Wer keine gültige Nachricht hat, wird übersprungen; dann ist der Nächste dran.
         var pool = candidates
@@ -54,31 +65,19 @@ class OfflineGreetingRepository(
             val chosen = pool.filter { it.lastGreetedAt == longestWaiting }.random(random)
             val messages = ratingSource.readMessages(chosen.animalId)
                 .ifEmpty { fallbackMessages[chosen.animalId].orEmpty().mapNotNull(Validation::message) }
-            if (messages.isNotEmpty()) return greeting(chosen, messages, now)
+            if (messages.isNotEmpty()) return greeting(chosen, messages)
             pool = pool - chosen
         }
         return null
     }
 
-    private fun greeting(chosen: GreetingCandidate, messages: List<String>, now: Long): Greeting {
-        val animal = animalsById.getValue(chosen.animalId)
-        val message = pickFresh(messages, chosen.lastMessage)
-
-        val asksForName = shouldAskForName(chosen)
-        ratingSource.markGreeted(
-            animalId = chosen.animalId,
-            atMillis = now,
-            message = message,
-            askedForName = asksForName,
-        )
-        return Greeting(
-            animal = animal,
-            message = message,
-            hasHeart = chosen.hasHeart,
-            nickname = chosen.nickname,
-            asksForName = asksForName,
-        )
-    }
+    private fun greeting(chosen: GreetingCandidate, messages: List<String>) = Greeting(
+        animal = animalsById.getValue(chosen.animalId),
+        message = pickFresh(messages, chosen.lastMessage),
+        hasHeart = chosen.hasHeart,
+        nickname = chosen.nickname,
+        asksForName = shouldAskForName(chosen),
+    )
 
     /**
      * Nur Tierbabys mit Namen (nur die können Gesten bekommen), die seit
@@ -91,22 +90,14 @@ class OfflineGreetingRepository(
             now - candidate.lastLongingAt >= Longing.AFTER_MILLIS
 
     /** Es bittet, wer am längsten auf eine Geste wartet. */
-    private fun longingGreeting(longing: List<GreetingCandidate>, now: Long): Greeting? {
+    private fun longingGreeting(longing: List<GreetingCandidate>): Greeting? {
         val oldest = longing.minOf { it.lastGestureAt }
         val chosen = longing.filter { it.lastGestureAt == oldest }.random(random)
         val messages = Longing.MESSAGES.mapNotNull(Validation::message)
         if (messages.isEmpty()) return null
-        val message = pickFresh(messages, chosen.lastMessage)
-        ratingSource.markGreeted(
-            animalId = chosen.animalId,
-            atMillis = now,
-            message = message,
-            askedForName = false,
-            longedForGesture = true,
-        )
         return Greeting(
             animal = animalsById.getValue(chosen.animalId),
-            message = message,
+            message = pickFresh(messages, chosen.lastMessage),
             hasHeart = chosen.hasHeart,
             nickname = chosen.nickname,
             longsForGesture = true,

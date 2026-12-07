@@ -1,5 +1,6 @@
 package de.tierbaby.app.ui.deck
 
+import androidx.lifecycle.SavedStateHandle
 import de.tierbaby.app.data.model.ANIMALS
 import de.tierbaby.app.domain.ResetAppUseCase
 import de.tierbaby.app.testutil.FakeGreetingNotifier
@@ -30,11 +31,14 @@ class DeckViewModelTest {
     private val scheduler = FakeGreetingScheduler()
     private val notifier = FakeGreetingNotifier()
 
+    private val savedState = SavedStateHandle()
+
     private fun createViewModel(seed: Int = 42) = DeckViewModel(
         repository = repository,
         greetingScheduler = scheduler,
         resetApp = ResetAppUseCase(repository, scheduler, notifier),
         random = Random(seed),
+        savedState = savedState,
     )
 
     /** uiState nutzt WhileSubscribed: ohne Abonnent würde er nicht aktualisiert. */
@@ -191,6 +195,34 @@ class DeckViewModelTest {
         repository.markCute(ANIMALS.first().id)
         createViewModel()
         assertEquals(1, scheduler.scheduleCalls)
+    }
+
+    @Test
+    fun openNamePrompt_survivesProcessDeath() = runTest {
+        val animal = ANIMALS[2]
+        createViewModel().apply {
+            onNamePromptRequested(animal.id)
+            onNameDeclined()
+        }
+
+        // Neuer Prozess: dasselbe SavedStateHandle, neues ViewModel
+        val restored = createViewModel()
+        subscribe(restored)
+
+        val prompt = restored.uiState.value.namePrompt!!
+        assertEquals(animal, prompt.animal)
+        assertEquals(NamePromptStep.Declined, prompt.step)
+    }
+
+    @Test
+    fun closedNamePrompt_isNotRestored() = runTest {
+        createViewModel().apply {
+            onNamePromptRequested(ANIMALS[2].id)
+            onAskLater()
+        }
+        val restored = createViewModel()
+        subscribe(restored)
+        assertNull(restored.uiState.value.namePrompt)
     }
 
     @Test
