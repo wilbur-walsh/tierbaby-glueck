@@ -386,4 +386,223 @@ class DeckViewModelTest {
         assertEquals(wanted, viewModel.uiState.value.topCard.animal)
         assertEquals(previousTop, viewModel.uiState.value.underCard)
     }
+
+    @Test
+    fun tappedPush_showsAnimalOnTop_withItsMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val previousTop = viewModel.uiState.value.topCard
+        val wanted = ANIMALS.first { it != previousTop.animal }
+
+        viewModel.onShowAnimalRequested(wanted.id, "Piep! Ich hab dich lieb!")
+
+        val top = viewModel.uiState.value.topCard
+        assertEquals(wanted, top.animal)
+        assertEquals("Piep! Ich hab dich lieb!", top.letter)
+        assertEquals(previousTop.key, viewModel.uiState.value.underCard.key)
+    }
+
+    @Test
+    fun tappedPush_forAnimalAlreadyOnTop_keepsCard_andAddsMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val top = viewModel.uiState.value.topCard
+
+        viewModel.onShowAnimalRequested(top.animal.id, "Hallo du!")
+
+        val now = viewModel.uiState.value.topCard
+        assertEquals(top.key, now.key)
+        assertEquals("Hallo du!", now.letter)
+    }
+
+    @Test
+    fun message_staysUntilCardIsSwipedAway() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val wanted = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+        viewModel.onShowAnimalRequested(wanted.id, "Lies mich in Ruhe")
+        viewModel.onHeartGiven()
+        assertEquals("Lies mich in Ruhe", viewModel.uiState.value.topCard.letter)
+
+        viewModel.onCardSwiped(SwipeDirection.Left)
+
+        assertNull(viewModel.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun tappedNamePush_showsAnimalWithMessage_andOpensDialog() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val wanted = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+
+        viewModel.onNamePromptRequested(wanted.id, "Schnurr!")
+
+        val state = viewModel.uiState.value
+        assertEquals(wanted, state.topCard.animal)
+        assertEquals("Schnurr!", state.topCard.letter)
+        assertEquals(wanted, state.namePrompt?.animal)
+    }
+
+    @Test
+    fun tappedPush_forUnknownAnimal_changesNothing() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val before = viewModel.uiState.value.topCard
+
+        viewModel.onShowAnimalRequested("gibt-es-nicht", "Hallo")
+
+        assertEquals(before, viewModel.uiState.value.topCard)
+    }
+
+    @Test
+    fun tappedPush_leavesUnderCardWithoutMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val wanted = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+
+        viewModel.onShowAnimalRequested(wanted.id, "Nur für dich")
+
+        assertEquals("Nur für dich", viewModel.uiState.value.topCard.letter)
+        assertNull(viewModel.uiState.value.underCard.letter)
+    }
+
+    @Test
+    fun cardsWithoutPush_haveNoMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertNull(viewModel.uiState.value.topCard.letter)
+        assertNull(viewModel.uiState.value.underCard.letter)
+        viewModel.onCardSwiped(SwipeDirection.Right)
+        assertNull(viewModel.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun tappedPush_withoutMessage_showsAnimalWithoutMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val wanted = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+
+        viewModel.onShowAnimalRequested(wanted.id)
+
+        assertEquals(wanted, viewModel.uiState.value.topCard.animal)
+        assertNull(viewModel.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun tappedPush_withoutMessage_keepsExistingMessageOnTopCard() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val top = viewModel.uiState.value.topCard
+        viewModel.onShowAnimalRequested(top.animal.id, "Erste Nachricht")
+
+        viewModel.onShowAnimalRequested(top.animal.id)
+
+        assertEquals("Erste Nachricht", viewModel.uiState.value.topCard.letter)
+        assertEquals(top.key, viewModel.uiState.value.topCard.key)
+    }
+
+    @Test
+    fun tappedPush_forAnimalAlreadyOnTop_replacesOlderMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val top = viewModel.uiState.value.topCard
+        viewModel.onShowAnimalRequested(top.animal.id, "Alt")
+
+        viewModel.onShowAnimalRequested(top.animal.id, "Neu")
+
+        assertEquals("Neu", viewModel.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun tappedNamePush_forAnimalAlreadyOnTop_keepsCard_andAddsMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val top = viewModel.uiState.value.topCard
+
+        viewModel.onNamePromptRequested(top.animal.id, "Wie heiße ich?")
+
+        val state = viewModel.uiState.value
+        assertEquals(top.key, state.topCard.key)
+        assertEquals("Wie heiße ich?", state.topCard.letter)
+        assertEquals(top.animal, state.namePrompt?.animal)
+    }
+
+    @Test
+    fun tappedNamePush_withoutMessage_opensDialogWithoutMessage() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val wanted = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+
+        viewModel.onNamePromptRequested(wanted.id)
+
+        assertNull(viewModel.uiState.value.topCard.letter)
+        assertEquals(wanted, viewModel.uiState.value.namePrompt?.animal)
+    }
+
+    @Test
+    fun tappedNamePush_forUnknownAnimal_changesNothing() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val before = viewModel.uiState.value
+
+        viewModel.onNamePromptRequested("gibt-es-nicht", "Hallo")
+
+        assertEquals(before, viewModel.uiState.value)
+    }
+
+    @Test
+    fun message_staysOnPromotedCard_whenAnotherPushPushesItBack() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val first = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+        viewModel.onShowAnimalRequested(first.id, "Erste")
+        val second = ANIMALS.first { it != first }
+        viewModel.onShowAnimalRequested(second.id, "Zweite")
+        assertEquals("Zweite", viewModel.uiState.value.topCard.letter)
+
+        // Die Erste wurde nie weggewischt, ihre Nachricht bleibt also erhalten.
+        viewModel.onCardSwiped(SwipeDirection.Left)
+
+        assertEquals(first, viewModel.uiState.value.topCard.animal)
+        assertEquals("Erste", viewModel.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun letter_survivesProcessDeath() = runTest {
+        val animal = ANIMALS[3]
+        createViewModel().onShowAnimalRequested(animal.id, "Ich hab an dich gedacht!")
+
+        // Neuer Prozess: dasselbe SavedStateHandle, neues ViewModel (anders gemischt)
+        val restored = createViewModel(seed = 7)
+        subscribe(restored)
+
+        val top = restored.uiState.value.topCard
+        assertEquals(animal, top.animal)
+        assertEquals("Ich hab an dich gedacht!", top.letter)
+    }
+
+    @Test
+    fun swipedLetter_isNotRestored() = runTest {
+        val first = createViewModel()
+        first.onShowAnimalRequested(ANIMALS[3].id, "Hallo!")
+        first.onCardSwiped(SwipeDirection.Left)
+
+        val restored = createViewModel(seed = 7)
+        subscribe(restored)
+
+        assertNull(restored.uiState.value.topCard.letter)
+    }
+
+    @Test
+    fun restoredNamePrompt_bringsItsAnimalToTop() = runTest {
+        val animal = ANIMALS[4]
+        createViewModel().onNamePromptRequested(animal.id)
+
+        val restored = createViewModel(seed = 7)
+        subscribe(restored)
+
+        assertEquals(animal, restored.uiState.value.namePrompt!!.animal)
+        assertEquals(animal, restored.uiState.value.topCard.animal)
+    }
 }

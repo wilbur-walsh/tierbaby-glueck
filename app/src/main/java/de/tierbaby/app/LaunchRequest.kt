@@ -4,9 +4,18 @@ package de.tierbaby.app
 sealed interface LaunchRequest {
     val animalId: String
 
-    /** Den Namensdialog für dieses Tierbaby öffnen. */
-    data class NamePrompt(override val animalId: String) : LaunchRequest
+    /** Der Text der Push-Nachricht; er wird auf der Karte des Tierbabys angezeigt. */
+    val message: String?
 
-    /** Dieses Tierbaby oben auf den Stapel legen (es wünscht sich eine Geste). */
-    data class ShowAnimal(override val animalId: String) : LaunchRequest
+    /** Das Tierbaby zeigen, seine Nachricht dazu und den Namensdialog öffnen. */
+    data class NamePrompt(
+        override val animalId: String,
+        override val message: String? = null,
+    ) : LaunchRequest
+
+    /** Das Tierbaby oben auf den Stapel legen und seine Nachricht dazu zeigen. */
+    data class ShowAnimal(
+        override val animalId: String,
+        override val message: String? = null,
+    ) : LaunchRequest
 }

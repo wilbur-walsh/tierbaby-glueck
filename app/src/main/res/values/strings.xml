@@ -4,16 +4,21 @@
     <string name="deck_hint">Nach rechts wischen = süß · Antippen für Konfetti · Herz verschenken</string>
 
     <string name="action_next">Nächstes Baby</string>
-    <string name="action_cute">Süß! Dieses Baby meldet sich täglich</string>
+    <string name="action_cute">Süß! Dieses Baby schreibt dir ab und zu</string>
     <string name="action_heart">Herz verschenken</string>
 
     <string name="badge_next">Bis bald!</string>
     <string name="badge_cute">Süß!</string>
 
     <string name="card_description">%1$s. %2$s</string>
-    <string name="card_status_cute">Meldet sich täglich bei dir.</string>
+    <string name="card_status_cute">Denkt an dich und schreibt dir bald.</string>
     <string name="card_status_heart">Hat ein Herz von dir und funkelt.</string>
-    <string name="card_greets_daily">Meldet sich täglich bei dir</string>
+    <string name="card_greets_daily">Denkt an dich und schreibt dir bald 💌</string>
+    <string name="card_letter_title">💌 Deine Nachricht</string>
+    <string name="text_expand">Weiterlesen ▾</string>
+    <string name="text_collapse">Einklappen ▴</string>
+    <string name="text_expand_label">ganzen Text lesen</string>
+    <string name="text_collapse_label">Text einklappen</string>
 
     <plurals name="seen_count">
         <item quantity="one">Schon %d Tierbaby bewundert</item>
@@ -24,6 +29,7 @@
 
     <string name="menu_more">Weitere Optionen</string>
     <string name="menu_reset">Alles zurücksetzen</string>
+    <string name="menu_licenses">Open-Source-Lizenzen</string>
     <string name="reset_title">Alles zurücksetzen?</string>
     <string name="reset_text">Alle Süß-Bewertungen, Herzen und der Zähler werden gelöscht. Es kommen keine Nachrichten mehr. Das lässt sich nicht rückgängig machen.</string>
     <string name="reset_confirm">Zurücksetzen</string>
@@ -63,4 +69,9 @@
     <string name="greeting_title">%1$s denkt an dich</string>
     <string name="greeting_title_longing">%1$s vermisst dich</string>
     <string name="longing_action">Geste schenken</string>
+
+    <!-- Open-Source-Lizenzen -->
+    <string name="licenses_title">Open-Source-Lizenzen</string>
+    <string name="licenses_close">Schließen</string>
+    <string name="licenses_intro">Diese App verwendet die folgenden Open-Source-Bibliotheken. Sie stehen unter der Apache License 2.0, deren vollständiger Text unten folgt.</string>
 </resources>

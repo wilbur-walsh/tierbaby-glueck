@@ -11,7 +11,7 @@ data class DeckUiState(
     val seenCount: Long,
     /** Offener Namensdialog, sonst null. */
     val namePrompt: NamePromptUiState? = null,
-    /** Mindestens ein Tierbaby ist süß bewertet, will sich also täglich melden. */
+    /** Mindestens ein Tierbaby ist süß bewertet, will sich also per Push melden. */
     val hasCuteAnimals: Boolean = false,
 )
 
@@ -28,7 +28,7 @@ data class CardUiState(
     val key: Long,
     val animal: Animal,
     val line: String,
-    /** Als süß bewertet: meldet sich täglich. */
+    /** Als süß bewertet: schreibt ab und zu eine Push-Nachricht. */
     val isCute: Boolean = false,
     /** Hat ein Herz bekommen: die Augen funkeln. */
     val hasHeart: Boolean = false,
@@ -36,6 +36,11 @@ data class CardUiState(
     val nickname: String? = null,
     /** Mögliche liebe Gesten; leer, solange das Tierbaby keinen Namen hat. */
     val gestures: List<Gesture> = emptyList(),
+    /**
+     * Text der angetippten Push-Nachricht, zum Nachlesen auf der Karte; sonst null.
+     * Bleibt, bis die Karte weggewischt wird.
+     */
+    val letter: String? = null,
 )
 
 /** Der Namensdialog: erst die Frage, nach „Nein danke“ die Wahl, ob später erneut gefragt wird. */

@@ -54,12 +54,12 @@ class AndroidGreetingNotifier(private val context: Context) : GreetingNotifier {
         val icon = render(LARGE_ICON_DP)
         val picture = render(PICTURE_DP)
 
-        // Tippen öffnet die App passend: Namensdialog oder direkt das Tierbaby, das sich
-        // eine Geste wünscht.
-        val request = when {
-            greeting.asksForName -> LaunchRequest.NamePrompt(greeting.animal.id)
-            greeting.longsForGesture -> LaunchRequest.ShowAnimal(greeting.animal.id)
-            else -> null
+        // Tippen öffnet die App bei genau diesem Tierbaby, mit seiner Nachricht zum
+        // Nachlesen; bei der Namensfrage öffnet sich zusätzlich der Namensdialog.
+        val request = if (greeting.asksForName) {
+            LaunchRequest.NamePrompt(greeting.animal.id, greeting.message)
+        } else {
+            LaunchRequest.ShowAnimal(greeting.animal.id, greeting.message)
         }
         val openApp = PendingIntent.getActivity(
             context,

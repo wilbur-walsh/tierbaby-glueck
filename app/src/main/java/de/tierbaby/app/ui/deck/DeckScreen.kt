@@ -74,11 +74,13 @@ fun DeckRoute(
     viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // Aus einer Push-Nachricht: Namensdialog öffnen oder das Tierbaby zeigen
+    // Aus einer Push-Nachricht: das Tierbaby mit seiner Nachricht zeigen, ggf. Namensdialog
     LaunchedEffect(launchRequest) {
         when (launchRequest) {
-            is LaunchRequest.NamePrompt -> viewModel.onNamePromptRequested(launchRequest.animalId)
-            is LaunchRequest.ShowAnimal -> viewModel.onShowAnimalRequested(launchRequest.animalId)
+            is LaunchRequest.NamePrompt ->
+                viewModel.onNamePromptRequested(launchRequest.animalId, launchRequest.message)
+            is LaunchRequest.ShowAnimal ->
+                viewModel.onShowAnimalRequested(launchRequest.animalId, launchRequest.message)
             null -> return@LaunchedEffect
         }
         onLaunchRequestHandled()

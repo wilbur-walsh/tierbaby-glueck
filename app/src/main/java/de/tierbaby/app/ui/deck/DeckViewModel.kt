@@ -46,7 +46,13 @@ class DeckViewModel(
     private var lastDrawn: Animal? = null
     private var nextKey = 0L
 
-    private data class DrawnCard(val key: Long, val animal: Animal, val line: String)
+    /** [letter]: Text der Push-Nachricht, über die das Tierbaby geöffnet wurde. */
+    private data class DrawnCard(
+        val key: Long,
+        val animal: Animal,
+        val line: String,
+        val letter: String? = null,
+    )
     private data class Deck(val top: DrawnCard, val under: DrawnCard)
 
     // Die ersten Karten entstehen sofort aus dem Katalog im Speicher (kein Warten auf SQLite).
@@ -87,6 +93,8 @@ class DeckViewModel(
     )
 
     init {
+        // Vor den Sammlern unten: die schreiben sonst den frisch gemischten Stapel weg.
+        restoreTopCard()
         viewModelScope.launch {
             repository.getLinesStream().collect { if (it.isNotEmpty()) lineBook = it }
         }
@@ -94,6 +102,15 @@ class DeckViewModel(
             namePrompt.collect {
                 savedState[KEY_PROMPT_ANIMAL] = it?.animal?.id
                 savedState[KEY_PROMPT_STEP] = it?.step?.name
+            }
+        }
+        viewModelScope.launch {
+            // Das Briefchen der obersten Karte überlebt, wenn Android die App beendet:
+            // Die Push-Nachricht ist dann schon weg, nachlesen geht nur noch hier.
+            deck.collect { d ->
+                val letter = d.top.letter
+                savedState[KEY_LETTER_ANIMAL] = if (letter != null) d.top.animal.id else null
+                savedState[KEY_LETTER] = letter
             }
         }
         viewModelScope.launch { repository.recordSeen() } // die erste Karte zählt mit
@@ -107,7 +124,7 @@ class DeckViewModel(
 
     /**
      * Die oberste Karte wurde weggewischt: die untere rückt nach, eine neue kommt darunter.
-     * Nach rechts gewischt heißt „süß“: das Tierbaby meldet sich ab jetzt täglich.
+     * Nach rechts gewischt heißt „süß“: das Tierbaby meldet sich ab jetzt per Push.
      */
     fun onCardSwiped(direction: SwipeDirection) {
         val current = deck.value
@@ -147,22 +164,36 @@ class DeckViewModel(
     }
 
     /**
-     * Aus einer Push-Nachricht, in der sich das Tierbaby eine Geste wünscht: Es kommt
-     * oben auf den Stapel, die bisherige Karte rutscht darunter.
+     * Eine Push-Nachricht wurde angetippt: Ihr Tierbaby kommt oben auf den Stapel, die
+     * bisherige Karte rutscht darunter. Die Nachricht [message] steht zum Nachlesen auf
+     * der Karte, bis sie weggewischt wird.
      */
-    fun onShowAnimalRequested(animalId: String) {
+    fun onShowAnimalRequested(animalId: String, message: String? = null) {
         val animal = repository.animals.firstOrNull { it.id == animalId } ?: return
         val current = deck.value
-        if (current.top.animal == animal) return
-        deck.value = Deck(
-            top = DrawnCard(key = nextKey++, animal = animal, line = lineFor(animal)),
-            under = current.top,
-        )
+        deck.value = if (current.top.animal == animal) {
+            // Liegt schon oben: nur die Nachricht dazulegen, die Karte bleibt dieselbe.
+            current.copy(top = current.top.copy(letter = message ?: current.top.letter))
+        } else {
+            Deck(
+                top = DrawnCard(
+                    key = nextKey++,
+                    animal = animal,
+                    line = lineFor(animal),
+                    letter = message,
+                ),
+                under = current.top,
+            )
+        }
     }
 
-    /** Eine Push-Nachricht hat nach einem Namen gefragt und wurde angetippt. */
-    fun onNamePromptRequested(animalId: String) {
+    /**
+     * Eine Push-Nachricht hat nach einem Namen gefragt und wurde angetippt: Das Tierbaby
+     * kommt mit seiner Nachricht nach oben, darüber öffnet sich der Namensdialog.
+     */
+    fun onNamePromptRequested(animalId: String, message: String? = null) {
         val animal = repository.animals.firstOrNull { it.id == animalId } ?: return
+        onShowAnimalRequested(animalId, message)
         namePrompt.value = NamePrompt(animal, NamePromptStep.AskForName)
     }
 
@@ -200,6 +231,20 @@ class DeckViewModel(
     /** Dialog ohne Wahl geschlossen: wie „Später fragen“. */
     fun onNamePromptDismissed() {
         namePrompt.value = null
+    }
+
+    /**
+     * Nach einem Neustart durch Android: Das Tierbaby mit Briefchen kommt wieder nach oben.
+     * Ohne Brief, aber mit offenem Namensdialog, kommt dessen Tierbaby nach oben, damit
+     * Dialog und Karte zusammenpassen.
+     */
+    private fun restoreTopCard() {
+        val letterAnimal = savedState.get<String>(KEY_LETTER_ANIMAL)
+        val letter = savedState.get<String>(KEY_LETTER)
+        when {
+            letterAnimal != null && letter != null -> onShowAnimalRequested(letterAnimal, letter)
+            else -> namePrompt.value?.let { onShowAnimalRequested(it.animal.id) }
+        }
     }
 
     private fun restoreNamePrompt(): NamePrompt? {
@@ -245,6 +290,7 @@ class DeckViewModel(
             nickname = rating?.nickname,
             // Belohnen mit Gesten gibt es nur für Tierbabys mit Namen
             gestures = if (rating?.nickname != null) Gesture.entries else emptyList(),
+            letter = letter,
         )
     }
 
@@ -253,6 +299,8 @@ class DeckViewModel(
         private const val OWN_LINE_SHARE = 0.6f
         private const val KEY_PROMPT_ANIMAL = "namePromptAnimal"
         private const val KEY_PROMPT_STEP = "namePromptStep"
+        private const val KEY_LETTER_ANIMAL = "letterAnimal"
+        private const val KEY_LETTER = "letter"
 
         val Factory = viewModelFactory {
             initializer {

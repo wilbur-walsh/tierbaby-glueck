@@ -13,6 +13,12 @@ class LaunchRequestTest {
     }
 
     @Test
+    fun messageIsOptional() {
+        assertEquals(null, LaunchRequest.ShowAnimal("a").message)
+        assertEquals("Hallo", LaunchRequest.ShowAnimal("a", "Hallo").message)
+    }
+
+    @Test
     fun equalityDependsOnTypeAndId() {
         assertEquals(LaunchRequest.NamePrompt("a"), LaunchRequest.NamePrompt("a"))
         assertNotEquals(LaunchRequest.NamePrompt("a"), LaunchRequest.NamePrompt("b"))

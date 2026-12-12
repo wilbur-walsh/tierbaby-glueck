@@ -1,5 +1,6 @@
 package de.tierbaby.app.ui.deck
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,10 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +61,7 @@ import de.tierbaby.app.R
 import de.tierbaby.app.ui.components.AnimalCanvas
 import de.tierbaby.app.ui.components.GestureIcon
 import de.tierbaby.app.ui.components.drawJoySymbols
+import de.tierbaby.app.ui.licenses.OpenSourceLicensesDialog
 
 @Immutable
 internal data class DeckPalette(
@@ -84,6 +91,10 @@ private val DARK_PALETTE = DeckPalette(
 private val NEXT_COLOR = Color(0xFF7A6CF0)
 private val SHADOW_COLOR = Color(0x55AA466E)
 private val GESTURE_BUTTON_COLOR = Color(0xF2FFFFFF)
+private const val LETTER_TINT = 0.12f
+
+/** Aufgeklappt höchstens so hoch (ca. 9 Zeilen), damit das Tierbaby sichtbar bleibt. */
+private val EXPANDED_TEXT_MAX_HEIGHT = 180.dp
 
 @Composable
 internal fun deckPalette(): DeckPalette = if (isSystemInDarkTheme()) DARK_PALETTE else LIGHT_PALETTE
@@ -145,7 +156,7 @@ internal fun AnimalCard(
     val shape = RoundedCornerShape(34.dp)
     val description = buildString {
         val name = card.nickname ?: card.animal.name
-        append(stringResource(R.string.card_description, name, card.line))
+        append(stringResource(R.string.card_description, name, card.letter ?: card.line))
         if (card.isCute) append(' ').append(stringResource(R.string.card_status_cute))
         if (card.hasHeart) append(' ').append(stringResource(R.string.card_status_heart))
     }
@@ -202,7 +213,8 @@ internal fun AnimalCard(
                 )
             }
         }
-        CardText(card, palette)
+        // Ausklappen nur auf der obersten Karte; die Karte darunter ist nicht bedienbar.
+        CardText(card, palette, expandable = onGesture != null)
     }
 }
 
@@ -232,7 +244,7 @@ private fun GestureBar(
 }
 
 @Composable
-private fun CardText(card: CardUiState, palette: DeckPalette) {
+private fun CardText(card: CardUiState, palette: DeckPalette, expandable: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -254,23 +266,129 @@ private fun CardText(card: CardUiState, palette: DeckPalette) {
                 maxLines = 1,
             )
         }
-        Text(
-            text = card.line,
-            modifier = Modifier.padding(top = 4.dp),
-            color = palette.soft,
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
-            textAlign = TextAlign.Center,
-            minLines = 2,
-            maxLines = 3,
-        )
-        if (card.isCute) {
+        if (card.letter != null) {
+            LetterBubble(card.letter, palette, expandable)
+        } else {
+            ExpandableText(
+                text = card.line,
+                color = palette.soft,
+                toggleColor = palette.accent,
+                collapsedLines = 3,
+                expandable = expandable,
+                modifier = Modifier.padding(top = 4.dp),
+                minLines = 2,
+            )
+        }
+        // Mit Brief ist klar, dass es schreibt; ohne erinnert der Hinweis daran.
+        if (card.isCute && card.letter == null) {
             Text(
                 text = stringResource(R.string.card_greets_daily),
                 modifier = Modifier.padding(top = 2.dp),
                 color = palette.accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Die Nachricht aus der angetippten Push-Nachricht, wie ein kleines Briefchen. */
+@Composable
+private fun LetterBubble(letter: String, palette: DeckPalette, expandable: Boolean) {
+    Column(
+        Modifier
+            .padding(top = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(palette.accent.copy(alpha = LETTER_TINT))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.card_letter_title),
+            color = palette.accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+        ExpandableText(
+            text = letter,
+            color = palette.ink,
+            toggleColor = palette.accent,
+            collapsedLines = 4,
+            expandable = expandable,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/**
+ * Text, der eingeklappt höchstens [collapsedLines] Zeilen zeigt. Passt er nicht ganz,
+ * steht darunter „Weiterlesen ▾“, und ein Tipp auf den Text klappt ihn ganz auf (und
+ * wieder zu). Sehr lange Texte lassen sich aufgeklappt senkrecht scrollen; zur Seite
+ * wischen bleibt Wischen. Passt alles hinein, gibt es nichts zu tippen: Ein Tipp auf
+ * die Karte bleibt dann Konfetti. Screenreader lesen ohnehin den ganzen Text vor.
+ */
+@Composable
+private fun ExpandableText(
+    text: String,
+    color: Color,
+    toggleColor: Color,
+    collapsedLines: Int,
+    expandable: Boolean,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    // Je Text: kommt ein anderer Text (z. B. ein Briefchen), ist er wieder eingeklappt.
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    val canToggle = expandable && (overflows || expanded)
+    val clickLabel = stringResource(
+        if (expanded) R.string.text_collapse_label else R.string.text_expand_label,
+    )
+    Column(
+        modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .then(
+                if (canToggle) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = clickLabel) { expanded = !expanded }
+                } else {
+                    Modifier
+                },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = text,
+            modifier = if (expanded) {
+                Modifier
+                    .heightIn(max = EXPANDED_TEXT_MAX_HEIGHT)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            },
+            color = color,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+            minLines = minLines,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+        )
+        if (canToggle) {
+            Text(
+                text = stringResource(
+                    if (expanded) R.string.text_collapse else R.string.text_expand,
+                ),
+                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                color = toggleColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
         }
@@ -357,8 +475,8 @@ internal fun HeartIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * Menü oben rechts mit „Alles zurücksetzen“. Weil sich das nicht rückgängig machen lässt,
- * kommt vorher eine Sicherheitsabfrage. Menü, Zurücksetzen, Bestätigen = 3 Klicks.
+ * Menü oben rechts mit „Alles zurücksetzen“ und „Open-Source-Lizenzen“. Weil sich das
+ * Zurücksetzen nicht rückgängig machen lässt, kommt vorher eine Sicherheitsabfrage. Menü, Zurücksetzen, Bestätigen = 3 Klicks.
  */
 @Composable
 internal fun ResetMenu(
@@ -368,6 +486,7 @@ internal fun ResetMenu(
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var confirmOpen by rememberSaveable { mutableStateOf(false) }
+    var licensesOpen by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier) {
         IconButton(onClick = { menuOpen = true }) {
@@ -381,7 +500,24 @@ internal fun ResetMenu(
                     confirmOpen = true
                 },
             )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_licenses)) },
+                onClick = {
+                    menuOpen = false
+                    licensesOpen = true
+                },
+            )
         }
+    }
+
+    if (licensesOpen) {
+        OpenSourceLicensesDialog(
+            onDismiss = { licensesOpen = false },
+            containerColor = palette.background,
+            contentColor = palette.ink,
+            secondaryColor = palette.soft,
+            accentColor = palette.accent,
+        )
     }
 
     if (confirmOpen) {

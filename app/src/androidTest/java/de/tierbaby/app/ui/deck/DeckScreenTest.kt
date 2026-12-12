@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tierbaby.app.R
 import de.tierbaby.app.data.model.ANIMALS
+import de.tierbaby.app.ui.licenses.OPEN_SOURCE_LIBRARIES
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -260,5 +262,112 @@ class DeckScreenTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.notification_hint_text))
             .assertDoesNotExist()
+    }
+
+    private val longText = (1..40).joinToString(" ") { "Wort$it" } // weit über 4 Zeilen
+
+    private fun setDeck(uiState: DeckUiState) {
+        composeRule.setContent {
+            DeckScreen(
+                uiState = uiState,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+            )
+        }
+    }
+
+    private fun withLetter(letter: String) =
+        state.copy(topCard = state.topCard.copy(letter = letter))
+
+    @Test
+    fun letter_isShownWithTitle_andHidesDailyHint() {
+        setDeck(withLetter("Piep! Ich hab dich lieb."))
+
+        composeRule.onNodeWithText(context.getString(R.string.card_letter_title)).assertExists()
+        composeRule.onNodeWithText("Piep! Ich hab dich lieb.").assertExists()
+        // Mit Brief ist die Karte süß, der Hinweis „schreibt dir bald“ entfällt
+        composeRule.onNodeWithText(context.getString(R.string.card_greets_daily))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).assertDoesNotExist()
+    }
+
+    @Test
+    fun letter_isPartOfCardDescription() {
+        setDeck(withLetter("Piep! Ich hab dich lieb."))
+
+        composeRule.onNode(hasContentDescription("Piep! Ich hab dich lieb.", substring = true))
+            .assertExists()
+    }
+
+    @Test
+    fun withoutLetter_noLetterTitle() {
+        setDeck(state)
+
+        composeRule.onNodeWithText(context.getString(R.string.card_letter_title))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun longLetter_canBeExpandedAndCollapsed() {
+        setDeck(withLetter(longText))
+
+        val expand = context.getString(R.string.text_expand)
+        val collapse = context.getString(R.string.text_collapse)
+        composeRule.onNodeWithText(collapse).assertDoesNotExist()
+        composeRule.onNodeWithText(expand).assertExists().performClick()
+        composeRule.onNodeWithText(collapse).assertExists()
+        composeRule.onNodeWithText(expand).assertDoesNotExist()
+
+        composeRule.onNodeWithText(collapse).performClick()
+        composeRule.onNodeWithText(expand).assertExists()
+        composeRule.onNodeWithText(collapse).assertDoesNotExist()
+    }
+
+    @Test
+    fun longLine_canBeExpanded_andShowsNoLetterTitle() {
+        setDeck(state.copy(topCard = state.topCard.copy(line = longText)))
+
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.text_collapse)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.card_letter_title))
+            .assertDoesNotExist()
+        // Süße Karte ohne Brief behält den Hinweis
+        composeRule.onNodeWithText(context.getString(R.string.card_greets_daily)).assertExists()
+    }
+
+    @Test
+    fun shortText_offersNoExpandControl() {
+        setDeck(withLetter("Kurz"))
+
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.text_collapse)).assertDoesNotExist()
+    }
+
+    @Test
+    fun longTextOnUnderCard_isNotExpandable() {
+        setDeck(state.copy(underCard = state.underCard.copy(line = longText)))
+
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).assertDoesNotExist()
+    }
+
+    @Test
+    fun licensesMenuEntry_opensDialogWithLibraries_andClosesAgain() {
+        setDeck(state)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.menu_more))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.menu_licenses)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.licenses_intro)).assertExists()
+        composeRule.onNodeWithText(OPEN_SOURCE_LIBRARIES.first().name).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.licenses_close)).performClick()
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.licenses_intro))
+            .assertDoesNotExist()
+        // Das Menü ist zu, die Karte wieder bedienbar
+        composeRule.onNodeWithContentDescription(context.getString(R.string.menu_more))
+            .assertExists()
     }
 }

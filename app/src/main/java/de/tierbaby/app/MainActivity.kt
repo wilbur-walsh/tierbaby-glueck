@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             entry = intent.component?.className,
             animalId = intent.getStringExtra(EXTRA_ANIMAL_ID),
             kind = intent.getStringExtra(EXTRA_KIND),
+            message = intent.getStringExtra(EXTRA_MESSAGE),
         ) ?: return
         // Die Push-Nachricht wird nicht mehr gebraucht, sobald die App sie aufgreift.
         (application as TierbabyApplication).container.greetingNotifier.cancelShown()
@@ -48,26 +49,34 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ANIMAL_ID = "de.tierbaby.app.extra.ANIMAL_ID"
         private const val EXTRA_KIND = "de.tierbaby.app.extra.KIND"
+        private const val EXTRA_MESSAGE = "de.tierbaby.app.extra.MESSAGE"
         private const val KIND_NAME_PROMPT = "name_prompt"
         private const val KIND_SHOW_ANIMAL = "show_animal"
 
         /** Nicht exportierter Eingang (activity-alias im Manifest), nur für Push-Nachrichten. */
         internal const val NOTIFICATION_ENTRY = "de.tierbaby.app.NotificationLaunch"
 
+        /** Längste Nachricht, die angezeigt wird; die eigenen Texte sind deutlich kürzer. */
+        internal const val MAX_MESSAGE_LENGTH = 400
+
         /**
          * Liest den Wunsch aus einer Push-Nachricht. Nur Aufrufe über [NOTIFICATION_ENTRY]
          * zählen: Den Eingang erreicht nur die App selbst. Dieselben Extras von einer fremden
          * App am normalen Eingang werden ignoriert, die App startet dann ganz normal.
+         * Eine leere oder zu lange Nachricht wird verworfen; das Tierbaby kommt trotzdem.
          */
         internal fun parseLaunchRequest(
             entry: String?,
             animalId: String?,
             kind: String?,
+            message: String? = null,
         ): LaunchRequest? {
-            if (entry != NOTIFICATION_ENTRY || animalId == null) return null
+            if (entry != NOTIFICATION_ENTRY || animalId.isNullOrBlank()) return null
+            val text = message?.trim()
+                ?.takeIf { it.isNotEmpty() && it.length <= MAX_MESSAGE_LENGTH }
             return when (kind) {
-                KIND_NAME_PROMPT -> LaunchRequest.NamePrompt(animalId)
-                KIND_SHOW_ANIMAL -> LaunchRequest.ShowAnimal(animalId)
+                KIND_NAME_PROMPT -> LaunchRequest.NamePrompt(animalId, text)
+                KIND_SHOW_ANIMAL -> LaunchRequest.ShowAnimal(animalId, text)
                 else -> null
             }
         }
@@ -89,6 +98,7 @@ class MainActivity : ComponentActivity() {
                             is LaunchRequest.ShowAnimal -> KIND_SHOW_ANIMAL
                         }
                         putExtra(EXTRA_KIND, kind)
+                        request.message?.let { putExtra(EXTRA_MESSAGE, it) }
                     }
                 }
         }

@@ -1,4 +1,7 @@
 import java.util.Properties
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -21,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "de.tierbaby.app"
+        applicationId = "de.lazyjoe.tierbaby"
         minSdk = 26
         targetSdk = 36
         versionCode = 10
@@ -110,4 +113,47 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.work.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+/**
+ * Schreibt alle Maven-Module, die im Release-Build ausgeliefert werden (ohne BOMs), in eine
+ * Datei. Der Unit-Test LicenseListMatchesReleaseTest gleicht sie mit der Lizenzliste ab.
+ */
+abstract class WriteReleaseModules : DefaultTask() {
+    @get:Input
+    abstract val graph: Property<ResolvedComponentResult>
+
+    @get:OutputFile
+    abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val modules = sortedSetOf<String>()
+        val seen = HashSet<ResolvedComponentResult>()
+        val queue = ArrayDeque(listOf(graph.get()))
+        while (queue.isNotEmpty()) {
+            val component = queue.removeFirst()
+            if (!seen.add(component)) continue
+            (component.id as? ModuleComponentIdentifier)
+                ?.takeUnless { it.module.endsWith("-bom") }
+                ?.let { modules += "${it.group}:${it.module}" }
+            component.dependencies.filterIsInstance<ResolvedDependencyResult>()
+                .forEach { queue += it.selected }
+        }
+        output.get().asFile.writeText(modules.joinToString("\n"))
+    }
+}
+
+val releaseModules = tasks.register<WriteReleaseModules>("writeReleaseModules") {
+    graph.set(
+        configurations.named("releaseRuntimeClasspath")
+            .flatMap { it.incoming.resolutionResult.rootComponent },
+    )
+    output.set(layout.buildDirectory.file("generated/oss/release-modules.txt"))
+}
+
+tasks.withType<Test>().configureEach {
+    val modulesFile = releaseModules.flatMap { it.output }
+    inputs.file(modulesFile)
+    systemProperty("oss.releaseModules", modulesFile.get().asFile.absolutePath)
 }

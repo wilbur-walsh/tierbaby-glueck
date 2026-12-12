@@ -2,7 +2,7 @@ package de.tierbaby.benchmark
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 
-const val PACKAGE_NAME = "de.tierbaby.app"
+const val PACKAGE_NAME = "de.lazyjoe.tierbaby"
 
 /**
  * Wischt die oberste Karte nach links weg. Nicht nach rechts: das würde als „süß“
