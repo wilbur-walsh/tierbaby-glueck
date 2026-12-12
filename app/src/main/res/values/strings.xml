@@ -76,4 +76,5 @@
     <string name="licenses_title">Open-Source-Lizenzen</string>
     <string name="licenses_close">Schließen</string>
     <string name="licenses_intro">Diese App verwendet die folgenden Open-Source-Bibliotheken. Sie stehen unter der Apache License 2.0, deren vollständiger Text unten folgt.</string>
+    <string name="licenses_text_unavailable">Der Lizenztext lässt sich gerade nicht anzeigen. Du findest ihn unter https://www.apache.org/licenses/LICENSE-2.0</string>
 </resources>

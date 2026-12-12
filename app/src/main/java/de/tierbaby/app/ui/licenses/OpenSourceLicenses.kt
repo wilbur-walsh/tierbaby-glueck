@@ -1,5 +1,6 @@
 package de.tierbaby.app.ui.licenses
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import de.tierbaby.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Eine Open-Source-Bibliothek, die in der fertigen App steckt. [modules] sagt, welche
@@ -204,12 +207,12 @@ fun OpenSourceLicensesDialog(
     accentColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val context = LocalContext.current
-    val licenseText by produceState(initialValue = "", context) {
+    val unavailable = stringResource(R.string.licenses_text_unavailable)
+    val licenseText by produceState(initialValue = "", context, unavailable) {
         value = withContext(Dispatchers.IO) {
-            context.resources.openRawResource(R.raw.apache_license_2_0)
-                .bufferedReader()
-                .use { it.readText() }
-                .let(::reflowParagraphs)
+            loadLicenseText(unavailable) {
+                context.resources.openRawResource(R.raw.apache_license_2_0)
+            }
         }
     }
 
@@ -275,6 +278,19 @@ fun OpenSourceLicensesDialog(
         }
     }
 }
+
+/**
+ * Liest den Lizenztext und bricht ihn für das Handy um. Fehlt die Datei oder lässt sie sich
+ * nicht lesen, kommt [fallback] statt eines Absturzes; der Dialog bleibt benutzbar.
+ */
+internal fun loadLicenseText(fallback: String, open: () -> InputStream): String =
+    try {
+        open().bufferedReader().use { it.readText() }.let(::reflowParagraphs)
+    } catch (e: IOException) {
+        fallback
+    } catch (e: Resources.NotFoundException) {
+        fallback
+    }
 
 /** Die Lizenz ist für 80 Zeichen umbrochen; für das Handy Absätze zu Fließtext zusammenfügen. */
 private fun reflowParagraphs(text: String): String =

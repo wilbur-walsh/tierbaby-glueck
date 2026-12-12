@@ -91,7 +91,8 @@ class AndroidGreetingNotifier(private val context: Context) : GreetingNotifier {
                     .setSummaryText(text),
             )
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setOnlyAlertOnce(true)
+            // Kein setOnlyAlertOnce: ersetzt die neue Nachricht eine ungelesene von gestern,
+            // soll sie trotzdem klingeln. Gepostet wird ohnehin nur einmal am Tag.
             .setContentIntent(openApp)
             .setAutoCancel(true)
         if (greeting.asksForName) {
