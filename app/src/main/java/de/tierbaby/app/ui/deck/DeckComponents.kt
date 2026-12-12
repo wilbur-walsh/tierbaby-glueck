@@ -48,9 +48,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,8 +96,11 @@ private val SHADOW_COLOR = Color(0x55AA466E)
 private val GESTURE_BUTTON_COLOR = Color(0xF2FFFFFF)
 private const val LETTER_TINT = 0.12f
 
-/** Aufgeklappt höchstens so hoch (ca. 9 Zeilen), damit das Tierbaby sichtbar bleibt. */
-private val EXPANDED_TEXT_MAX_HEIGHT = 180.dp
+/** Text auf der Karte: Zeilenhöhe in sp, wächst also mit der Schriftgröße mit. */
+private val CARD_TEXT_LINE_HEIGHT = 20.sp
+
+/** Aufgeklappt höchstens so viele Zeilen hoch, damit das Tierbaby sichtbar bleibt. */
+private const val EXPANDED_TEXT_MAX_LINES = 9
 
 @Composable
 internal fun deckPalette(): DeckPalette = if (isSystemInDarkTheme()) DARK_PALETTE else LIGHT_PALETTE
@@ -325,10 +331,12 @@ private fun LetterBubble(letter: String, palette: DeckPalette, expandable: Boole
 
 /**
  * Text, der eingeklappt höchstens [collapsedLines] Zeilen zeigt. Passt er nicht ganz,
- * steht darunter „Weiterlesen ▾“, und ein Tipp auf den Text klappt ihn ganz auf (und
- * wieder zu). Sehr lange Texte lassen sich aufgeklappt senkrecht scrollen; zur Seite
- * wischen bleibt Wischen. Passt alles hinein, gibt es nichts zu tippen: Ein Tipp auf
- * die Karte bleibt dann Konfetti. Screenreader lesen ohnehin den ganzen Text vor.
+ * steht darunter „Weiterlesen ▾“, und ein Tipp auf den Text klappt ihn ganz auf. Zuklappen
+ * geht nur über „Einklappen ▴“: So klappt ein Tipp beim Lesen oder Scrollen nichts
+ * versehentlich zu. Sehr lange Texte lassen sich aufgeklappt senkrecht scrollen; zur Seite
+ * wischen bleibt Wischen. Passt alles hinein, gibt es nichts zu tippen: Ein Tipp auf die
+ * Karte bleibt dann Konfetti. Screenreader lesen den ganzen Text vor und hören „Schaltfläche,
+ * eingeklappt“ bzw. „aufgeklappt“; die Dreiecke ▾ ▴ werden nicht vorgelesen.
  */
 @Composable
 private fun ExpandableText(
@@ -343,19 +351,29 @@ private fun ExpandableText(
     // Je Text: kommt ein anderer Text (z. B. ein Briefchen), ist er wieder eingeklappt.
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
+    // Außerhalb des if: Die Leseposition bleibt, solange der Text aufgeklappt ist.
+    val scroll = rememberScrollState()
     val canToggle = expandable && (overflows || expanded)
-    val clickLabel = stringResource(
-        if (expanded) R.string.text_collapse_label else R.string.text_expand_label,
-    )
+    val expandLabel = stringResource(R.string.text_expand_label)
+    val collapseLabel = stringResource(R.string.text_collapse_label)
+    val collapsedState = stringResource(R.string.text_state_collapsed)
+    val expandedState = stringResource(R.string.text_state_expanded)
+    // Mit der Schriftgröße skaliert: Bei großer Schrift passen trotzdem ~9 Zeilen.
+    val maxHeight = with(LocalDensity.current) {
+        (CARD_TEXT_LINE_HEIGHT * EXPANDED_TEXT_MAX_LINES).toDp()
+    }
     Column(
         modifier
             .fillMaxWidth()
             .animateContentSize()
             .then(
-                if (canToggle) {
+                if (canToggle && !expanded) {
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = clickLabel) { expanded = !expanded }
+                        .clickable(onClickLabel = expandLabel, role = Role.Button) {
+                            expanded = true
+                        }
+                        .semantics { stateDescription = collapsedState }
                 } else {
                     Modifier
                 },
@@ -366,14 +384,16 @@ private fun ExpandableText(
             text = text,
             modifier = if (expanded) {
                 Modifier
-                    .heightIn(max = EXPANDED_TEXT_MAX_HEIGHT)
-                    .verticalScroll(rememberScrollState())
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(scroll)
+                    // Tipp beim Lesen: nichts tun, auch kein Konfetti auf der Karte.
+                    .pointerInput(Unit) { detectTapGestures { } }
             } else {
                 Modifier
             },
             color = color,
             fontSize = 15.sp,
-            lineHeight = 20.sp,
+            lineHeight = CARD_TEXT_LINE_HEIGHT,
             textAlign = TextAlign.Center,
             minLines = minLines,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
@@ -385,7 +405,24 @@ private fun ExpandableText(
                 text = stringResource(
                     if (expanded) R.string.text_collapse else R.string.text_expand,
                 ),
-                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                modifier = Modifier
+                    .then(
+                        if (expanded) {
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClickLabel = collapseLabel, role = Role.Button) {
+                                    expanded = false
+                                }
+                                .semantics {
+                                    contentDescription = collapseLabel
+                                    stateDescription = expandedState
+                                }
+                        } else {
+                            // Eingeklappt spricht der Schalter oben (ganzer Text); ohne ▾.
+                            Modifier.semantics { contentDescription = expandLabel }
+                        },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
                 color = toggleColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

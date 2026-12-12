@@ -19,6 +19,8 @@
     <string name="text_collapse">Einklappen ▴</string>
     <string name="text_expand_label">ganzen Text lesen</string>
     <string name="text_collapse_label">Text einklappen</string>
+    <string name="text_state_collapsed">eingeklappt</string>
+    <string name="text_state_expanded">aufgeklappt</string>
 
     <plurals name="seen_count">
         <item quantity="one">Schon %d Tierbaby bewundert</item>

@@ -1,7 +1,9 @@
 package de.tierbaby.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Nur die eigenen Push-Nachrichten dürfen Namensdialog oder Tierbaby öffnen. */
@@ -111,5 +113,12 @@ class LaunchGuardTest {
     @Test
     fun message_withUnknownKind_isIgnored() {
         assertNull(MainActivity.parseLaunchRequest(entry, "welpi", "other", "Hallo"))
+    }
+
+    @Test
+    fun onlyTheNotificationEntry_isTrusted_beforeAnyExtraIsRead() {
+        assertTrue(MainActivity.isNotificationEntry(MainActivity.NOTIFICATION_ENTRY))
+        assertFalse(MainActivity.isNotificationEntry(MainActivity::class.java.name))
+        assertFalse(MainActivity.isNotificationEntry(null))
     }
 }

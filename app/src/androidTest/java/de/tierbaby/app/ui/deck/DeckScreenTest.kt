@@ -1,6 +1,11 @@
 package de.tierbaby.app.ui.deck
 
 import android.content.Context
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tierbaby.app.R
@@ -322,6 +329,66 @@ class DeckScreenTest {
         composeRule.onNodeWithText(collapse).performClick()
         composeRule.onNodeWithText(expand).assertExists()
         composeRule.onNodeWithText(collapse).assertDoesNotExist()
+    }
+
+    @Test
+    fun expandedText_tapOnText_doesNotCollapse() {
+        setDeck(withLetter(longText))
+        val collapse = context.getString(R.string.text_collapse)
+
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).performClick()
+        composeRule.onNodeWithText(longText).performClick() // beim Lesen angetippt
+
+        composeRule.onNodeWithText(collapse).assertExists() // bleibt aufgeklappt
+    }
+
+    @Test
+    fun expandToggle_isAnnouncedAsButtonWithState() {
+        setDeck(withLetter(longText))
+
+        composeRule.onNodeWithText(context.getString(R.string.text_expand))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.text_state_collapsed),
+                ),
+            )
+            .performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.text_collapse))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.getString(R.string.text_state_expanded),
+                ),
+            )
+            // Vorgelesen wird „Text einklappen“, nicht das Dreieck
+            .assert(hasContentDescription(context.getString(R.string.text_collapse_label)))
+    }
+
+    @Test
+    fun swipeStartingOnExpandedText_stillSwipesTheCard() {
+        val veryLong = (1..120).joinToString(" ") { "Wort$it" } // muss scrollen
+        val swipes = mutableListOf<SwipeDirection>()
+        composeRule.setContent {
+            DeckScreen(
+                uiState = withLetter(veryLong),
+                onCardSwiped = { swipes += it },
+                onHeartGiven = {},
+                onResetConfirmed = {},
+            )
+        }
+        composeRule.onNodeWithText(context.getString(R.string.text_expand)).performClick()
+
+        // Leicht schräg nach links, auf dem aufgeklappten Text beginnend
+        composeRule.onNodeWithText(veryLong).performTouchInput {
+            swipe(start = center, end = center + Offset(-width * 1.5f, height * 0.1f))
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000) { swipes.isNotEmpty() }
+        assertEquals(listOf(SwipeDirection.Left), swipes)
     }
 
     @Test

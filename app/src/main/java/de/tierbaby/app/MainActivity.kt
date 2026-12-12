@@ -36,8 +36,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         if (intent == null) return
+        // Erst prüfen, woher der Aufruf kommt, dann lesen: Extras fremder Apps (am
+        // öffentlichen Eingang) werden gar nicht erst entpackt, ein präpariertes Paket
+        // kann die App so nicht abstürzen lassen.
+        val entry = intent.component?.className
+        if (!isNotificationEntry(entry)) return
         launchRequest = parseLaunchRequest(
-            entry = intent.component?.className,
+            entry = entry,
             animalId = intent.getStringExtra(EXTRA_ANIMAL_ID),
             kind = intent.getStringExtra(EXTRA_KIND),
             message = intent.getStringExtra(EXTRA_MESSAGE),
@@ -65,13 +70,16 @@ class MainActivity : ComponentActivity() {
          * App am normalen Eingang werden ignoriert, die App startet dann ganz normal.
          * Eine leere oder zu lange Nachricht wird verworfen; das Tierbaby kommt trotzdem.
          */
+        /** Nur der nicht exportierte Eingang der eigenen Push-Nachrichten zählt. */
+        internal fun isNotificationEntry(entry: String?): Boolean = entry == NOTIFICATION_ENTRY
+
         internal fun parseLaunchRequest(
             entry: String?,
             animalId: String?,
             kind: String?,
             message: String? = null,
         ): LaunchRequest? {
-            if (entry != NOTIFICATION_ENTRY || animalId.isNullOrBlank()) return null
+            if (!isNotificationEntry(entry) || animalId.isNullOrBlank()) return null
             val text = message?.trim()
                 ?.takeIf { it.isNotEmpty() && it.length <= MAX_MESSAGE_LENGTH }
             return when (kind) {
