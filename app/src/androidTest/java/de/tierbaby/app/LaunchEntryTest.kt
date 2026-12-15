@@ -143,7 +143,8 @@ class LaunchEntryTest {
     @Test
     fun notificationEntry_showsMessageOnCard() {
         val message = "Piep! Ich denke an dich."
-        context.startActivity(MainActivity.intent(context, LaunchRequest.ShowAnimal(animal.id, message)))
+        val request = LaunchRequest.ShowAnimal(animal.id, message)
+        context.startActivity(MainActivity.intent(context, request))
 
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTextCount(message) > 0

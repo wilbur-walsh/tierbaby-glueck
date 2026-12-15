@@ -1,5 +1,6 @@
 package de.tierbaby.app
 
+import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -120,5 +121,32 @@ class LaunchGuardTest {
         assertTrue(MainActivity.isNotificationEntry(MainActivity.NOTIFICATION_ENTRY))
         assertFalse(MainActivity.isNotificationEntry(MainActivity::class.java.name))
         assertFalse(MainActivity.isNotificationEntry(null))
+    }
+
+    @Test
+    fun replayFromRecents_isRecognized() {
+        assertTrue(
+            MainActivity.isReplayFromHistory(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY),
+        )
+        val withOthers = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+        assertTrue(MainActivity.isReplayFromHistory(withOthers))
+    }
+
+    @Test
+    fun freshTap_isNoReplay() {
+        val tap = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        assertFalse(MainActivity.isReplayFromHistory(tap))
+        assertFalse(MainActivity.isReplayFromHistory(0))
+    }
+
+    @Test
+    fun replay_withManyUnrelatedFlags_isRecognizedOnlyWithTheHistoryFlag() {
+        val others = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        assertFalse(MainActivity.isReplayFromHistory(others))
+        assertTrue(
+            MainActivity.isReplayFromHistory(others or Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY),
+        )
     }
 }
