@@ -17,7 +17,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tierbaby.app.MainActivity
 import de.tierbaby.app.data.model.ANIMALS
+import android.content.res.Resources
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,6 +283,128 @@ class GreetingSharingTest {
         } finally {
             Intents.release()
         }
+    }
+
+    @Test
+    fun prepareImage_success_returnsReadableUri() {
+        clearShareDir()
+
+        val uri = runBlocking { GreetingSharing.prepareImage(context, animal, hasHeart = true) }
+
+        assertNotNull(uri)
+        assertEquals(GreetingSharing.authority(context), uri!!.authority)
+        assertEquals(1, shareFiles().size)
+    }
+
+    @Test
+    fun prepareImage_whenWritingThrowsRuntimeException_returnsNullInsteadOfThrowing() {
+        val broken = object : ContextWrapper(context) {
+            override fun getCacheDir(): File = throw IllegalStateException("Cache kaputt")
+        }
+
+        assertNull(runBlocking { GreetingSharing.prepareImage(broken, animal, hasHeart = false) })
+    }
+
+    @Test
+    fun prepareImage_whenOutOfMemory_returnsNullInsteadOfCrashing() {
+        clearShareDir()
+        val oom = object : ContextWrapper(context) {
+            override fun getResources(): Resources = throw OutOfMemoryError("test")
+        }
+
+        assertNull(runBlocking { GreetingSharing.prepareImage(oom, animal, hasHeart = false) })
+    }
+
+    @Test
+    fun prepareImage_whenCancelledWhileDrawing_rethrowsCancellation() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val blocking = object : ContextWrapper(context) {
+            override fun getCacheDir(): File {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return super.getCacheDir()
+            }
+        }
+
+        val result = runBlocking {
+            val deferred = async(Dispatchers.Default) {
+                runCatching { GreetingSharing.prepareImage(blocking, animal, hasHeart = false) }
+            }
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            deferred.cancel()
+            release.countDown()
+            deferred.join()
+            // Der Abbruch darf nicht zu "null" (nur Text teilen) umgedeutet werden
+            runCatching { deferred.await() }
+        }
+
+        assertTrue(result.exceptionOrNull() is CancellationException)
+    }
+
+    @Test
+    fun prepareImage_throwingCancellationException_isNotSwallowed() {
+        val cancelling = object : ContextWrapper(context) {
+            override fun getCacheDir(): File = throw CancellationException("abgebrochen")
+        }
+
+        val result = runCatching {
+            runBlocking { GreetingSharing.prepareImage(cancelling, animal, hasHeart = false) }
+        }
+
+        assertTrue(result.exceptionOrNull() is CancellationException)
+    }
+
+    @Test
+    fun openChooser_withoutImage_sharesPlainText() {
+        val sent = mutableListOf<Intent>()
+        val recording = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
+                sent += intent
+            }
+        }
+
+        GreetingSharing.openChooser(recording, null, "Nur Text")
+
+        val chooser = sent.single()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertTrue(chooser.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        val inner = IntentCompat.getParcelableExtra(
+            chooser, Intent.EXTRA_INTENT, Intent::class.java,
+        )!!
+        assertEquals("text/plain", inner.type)
+        assertEquals("Nur Text", inner.getStringExtra(Intent.EXTRA_TEXT))
+        assertFalse(inner.hasExtra(Intent.EXTRA_STREAM))
+    }
+
+    @Test
+    fun openChooser_withoutShareMenuOnDevice_doesNotCrash() {
+        val failing = object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
+                throw ActivityNotFoundException("kein Teilen-Menü")
+            }
+        }
+
+        GreetingSharing.openChooser(failing, null, "Hallo")
+    }
+
+    @Test
+    fun share_whenImageFails_stillSharesTextOnly() {
+        val sent = mutableListOf<Intent>()
+        val broken = object : ContextWrapper(context) {
+            override fun getCacheDir(): File = throw IllegalStateException("Cache kaputt")
+            override fun startActivity(intent: Intent) {
+                sent += intent
+            }
+        }
+
+        runBlocking { GreetingSharing.share(broken, animal, "Hallo!", hasHeart = false) }
+
+        val inner = IntentCompat.getParcelableExtra(
+            sent.single(), Intent.EXTRA_INTENT, Intent::class.java,
+        )!!
+        assertEquals("text/plain", inner.type)
+        assertEquals("Hallo!", inner.getStringExtra(Intent.EXTRA_TEXT))
     }
 
     private fun shareFiles(): List<File> =

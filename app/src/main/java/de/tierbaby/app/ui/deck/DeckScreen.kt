@@ -51,15 +51,18 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.withStarted
 import de.tierbaby.app.LaunchRequest
 import de.tierbaby.app.R
 import de.tierbaby.app.ui.components.ParticleLayer
 import de.tierbaby.app.ui.components.ParticleSystem
 import de.tierbaby.app.ui.share.GreetingSharing
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -102,9 +105,37 @@ fun DeckRoute(
         notificationsOn = notificationsAllowed(context)
     }
     var askedForPermission by rememberSaveable { mutableStateOf(false) }
-    // Teilen: Bild zeichnen und Teilen-Menü öffnen; ein Doppeltipp öffnet es nicht zweimal.
-    val shareScope = rememberCoroutineScope()
-    var sharing by remember { mutableStateOf(false) }
+    // Teilen: Die angetippte Karte bleibt gemerkt, bis das Teilen-Menü offen ist, auch über
+    // einen Neuaufbau (z. B. Drehen) hinweg; dann wird neu gezeichnet. Bis dahin und kurz
+    // danach (das Menü braucht einen Moment, bis es die App verdeckt) zählt jeder weitere
+    // Tipp als Doppeltipp und öffnet kein zweites Menü.
+    var pendingShareKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    var shareCooldown by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pendingShareKey) {
+        val key = pendingShareKey ?: return@LaunchedEffect
+        // Nur die Karte, die angetippt wurde; ist sie inzwischen weg, wird nichts geteilt.
+        val card = uiState.topCard.takeIf { it.key == key }
+        val letter = card?.letter
+        if (card == null || letter == null) {
+            pendingShareKey = null
+            return@LaunchedEffect
+        }
+        val image = GreetingSharing.prepareImage(context, card.animal, card.hasHeart)
+        // Erst öffnen, wenn die App sichtbar ist: Aus dem Hintergrund verwirft Android den
+        // Start, das Teilen ginge sonst still verloren.
+        lifecycle.withStarted {
+            GreetingSharing.openChooser(context, image, letter)
+            shareCooldown = true
+            pendingShareKey = null
+        }
+    }
+    LaunchedEffect(shareCooldown) {
+        if (shareCooldown) {
+            delay(SHARE_COOLDOWN_MS)
+            shareCooldown = false
+        }
+    }
     // Beim Öffnen: abgelaufene Teilen-Bilder löschen (im Hintergrund, bremst den Start nicht)
     LaunchedEffect(Unit) { GreetingSharing.cleanUp(context) }
     val hintPrefs = remember { context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
@@ -146,16 +177,8 @@ fun DeckRoute(
         },
         onGestureGiven = viewModel::onGestureGiven,
         onShareLetter = { card ->
-            val letter = card.letter
-            if (letter != null && !sharing) {
-                sharing = true
-                shareScope.launch {
-                    try {
-                        GreetingSharing.share(context, card.animal, letter, card.hasHeart)
-                    } finally {
-                        sharing = false
-                    }
-                }
+            if (card.letter != null && pendingShareKey == null && !shareCooldown) {
+                pendingShareKey = card.key
             }
         },
         nameActions = NameDialogActions(
@@ -447,5 +470,8 @@ private fun isMotionEnabled(context: Context): Boolean =
 
 private const val UI_PREFS = "ui"
 private const val KEY_HINT_DISMISSED = "notification_hint_dismissed"
+
+/** Sperre nach dem Öffnen des Teilen-Menüs, bis es die App sicher verdeckt. */
+internal const val SHARE_COOLDOWN_MS = 1_000L
 private val SWIPE_THRESHOLD = 90.dp
 private const val CARD_RATIO = 4f / 5.3f

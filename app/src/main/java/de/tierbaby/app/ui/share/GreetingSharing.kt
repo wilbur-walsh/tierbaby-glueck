@@ -13,6 +13,7 @@ import de.tierbaby.app.data.model.Animal
 import de.tierbaby.app.ui.components.renderAnimalBitmap
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -47,7 +48,28 @@ object GreetingSharing {
 
     /** Öffnet das Teilen-Menü. Das Bild wird abseits des Main-Threads gezeichnet. */
     suspend fun share(context: Context, animal: Animal, message: String, hasHeart: Boolean) {
-        val image = withContext(Dispatchers.IO) { writeImage(context, animal, hasHeart) }
+        openChooser(context, prepareImage(context, animal, hasHeart), message)
+    }
+
+    /**
+     * Zeichnet das Bild abseits des Main-Threads und gibt die freigegebene Adresse zurück.
+     * Jeder Fehler (auch zu wenig Speicher) ergibt null statt eines Absturzes: Dann wird
+     * wenigstens der Gruß als Text geteilt. Ein Abbruch der Coroutine wird weitergereicht.
+     */
+    suspend fun prepareImage(context: Context, animal: Animal, hasHeart: Boolean): Uri? = try {
+        withContext(Dispatchers.IO) { writeImage(context, animal, hasHeart) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Bild zum Teilen konnte nicht erstellt werden", e)
+        null
+    } catch (e: OutOfMemoryError) {
+        Log.w(TAG, "Zu wenig Speicher für das Bild zum Teilen", e)
+        null
+    }
+
+    /** Öffnet das Teilen-Menü mit [image] (falls vorhanden) und dem Grußtext. Main-Thread. */
+    fun openChooser(context: Context, image: Uri?, message: String) {
         // Ohne Titel: Android zeigt seine eigene Überschrift, die App fügt keinen Text hinzu.
         val chooser = Intent.createChooser(createShareIntent(image, message), null)
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -99,10 +121,14 @@ object GreetingSharing {
         val file = File(dir, sharedImageName(animal.id, nowMillis))
         val density = context.resources.displayMetrics.density
         val bitmap = renderAnimalBitmap(animal, IMAGE_SIZE_PX, hasHeart, density)
-        file.outputStream().use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                throw IOException("PNG konnte nicht geschrieben werden")
+        try {
+            file.outputStream().use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IOException("PNG konnte nicht geschrieben werden")
+                }
             }
+        } finally {
+            bitmap.recycle() // 4 MB sofort freigeben, das PNG liegt jetzt in der Datei
         }
         file.setLastModified(nowMillis) // Alter zählt ab dem Teilen
         FileProvider.getUriForFile(context, authority(context), file)

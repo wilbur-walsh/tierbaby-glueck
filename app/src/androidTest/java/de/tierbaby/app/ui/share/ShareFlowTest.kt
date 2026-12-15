@@ -27,7 +27,9 @@ import androidx.test.runner.lifecycle.Stage
 import de.tierbaby.app.LaunchRequest
 import de.tierbaby.app.MainActivity
 import de.tierbaby.app.R
+import androidx.test.core.app.ActivityScenario
 import de.tierbaby.app.data.model.ANIMALS
+import de.tierbaby.app.ui.deck.SHARE_COOLDOWN_MS
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.not
 import org.junit.After
@@ -99,7 +101,28 @@ class ShareFlowTest {
     }
 
     @Test
-    fun doubleTap_opensShareMenuOnlyOnce() {
+    fun tapRightAfterMenuOpened_isIgnoredDuringCooldown_thenWorksAgain() {
+        openLetterFromNotification()
+        val share = composeRule.onNodeWithContentDescription(shareLabel)
+
+        share.performClick()
+        waitForShareMenus(1)
+        // Zweiter Tipp direkt nach dem Menü-Start: liegt innerhalb der Sperre
+        share.performClick()
+        composeRule.waitForIdle()
+        intended(hasAction(Intent.ACTION_CHOOSER), times(1))
+
+        // Nach der Sperre ist Teilen wieder möglich (Sperre hängt nicht fest)
+        SystemClock.sleep(SHARE_COOLDOWN_MS + COOLDOWN_MARGIN_MS)
+        composeRule.mainClock.advanceTimeBy(SHARE_COOLDOWN_MS + COOLDOWN_MARGIN_MS)
+        composeRule.waitForIdle()
+        share.performClick()
+        waitForShareMenus(2)
+        intended(hasAction(Intent.ACTION_CHOOSER), times(2))
+    }
+
+    @Test
+    fun doubleTapInOneGesture_opensShareMenuOnlyOnce() {
         openLetterFromNotification()
 
         composeRule.onNodeWithContentDescription(shareLabel).performTouchInput {
@@ -107,10 +130,37 @@ class ShareFlowTest {
             click()
         }
         waitForShareMenus(1)
-        // Zeit für ein mögliches zweites Menü, das nicht kommen darf
-        SystemClock.sleep(SECOND_MENU_GRACE_MS)
+        composeRule.waitForIdle()
 
+        // Beide Tipps fallen in "Bild wird gezeichnet" oder in die Sperre danach
         intended(hasAction(Intent.ACTION_CHOOSER), times(1))
+    }
+
+    @Test
+    fun recreateRightAfterTap_opensExactlyOneShareMenu() {
+        val request = LaunchRequest.ShowAnimal(animal.id, message)
+        ActivityScenario.launch<MainActivity>(MainActivity.intent(context, request)).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithContentDescription(shareLabel)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+
+            composeRule.onNodeWithContentDescription(shareLabel).performClick()
+            scenario.recreate()
+            waitForShareMenus(1)
+            // Sperre abwarten: ein zweites Menü käme sonst spätestens jetzt
+            SystemClock.sleep(SHARE_COOLDOWN_MS + COOLDOWN_MARGIN_MS)
+            composeRule.waitForIdle()
+
+            intended(hasAction(Intent.ACTION_CHOOSER), times(1))
+            intended(
+                hasExtra(
+                    Intent.EXTRA_INTENT,
+                    allOf(hasType("image/png"), hasExtra(Intent.EXTRA_TEXT, message)),
+                ),
+                times(1),
+            )
+        }
     }
 
     private fun openLetterFromNotification() {
@@ -129,6 +179,6 @@ class ShareFlowTest {
     }
 
     private companion object {
-        const val SECOND_MENU_GRACE_MS = 1_500L
+        const val COOLDOWN_MARGIN_MS = 500L
     }
 }
