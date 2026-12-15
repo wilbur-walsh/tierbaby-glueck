@@ -15,6 +15,8 @@
     <string name="card_status_heart">Hat ein Herz von dir und funkelt.</string>
     <string name="card_greets_daily">Denkt an dich und schreibt dir bald 💌</string>
     <string name="card_letter_title">💌 Deine Nachricht</string>
+    <!-- Nur für Screenreader; sichtbar ist allein das Teilen-Symbol -->
+    <string name="action_share_letter">Gruß teilen</string>
     <string name="text_expand">Weiterlesen ▾</string>
     <string name="text_collapse">Einklappen ▴</string>
     <string name="text_expand_label">ganzen Text lesen</string>

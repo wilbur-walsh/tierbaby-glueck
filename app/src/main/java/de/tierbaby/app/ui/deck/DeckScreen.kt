@@ -58,6 +58,7 @@ import de.tierbaby.app.LaunchRequest
 import de.tierbaby.app.R
 import de.tierbaby.app.ui.components.ParticleLayer
 import de.tierbaby.app.ui.components.ParticleSystem
+import de.tierbaby.app.ui.share.GreetingSharing
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -101,6 +102,11 @@ fun DeckRoute(
         notificationsOn = notificationsAllowed(context)
     }
     var askedForPermission by rememberSaveable { mutableStateOf(false) }
+    // Teilen: Bild zeichnen und Teilen-Menü öffnen; ein Doppeltipp öffnet es nicht zweimal.
+    val shareScope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    // Beim Öffnen: abgelaufene Teilen-Bilder löschen (im Hintergrund, bremst den Start nicht)
+    LaunchedEffect(Unit) { GreetingSharing.cleanUp(context) }
     val hintPrefs = remember { context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
     var hintDismissed by remember {
         mutableStateOf(hintPrefs.getBoolean(KEY_HINT_DISMISSED, false))
@@ -139,6 +145,19 @@ fun DeckRoute(
             null
         },
         onGestureGiven = viewModel::onGestureGiven,
+        onShareLetter = { card ->
+            val letter = card.letter
+            if (letter != null && !sharing) {
+                sharing = true
+                shareScope.launch {
+                    try {
+                        GreetingSharing.share(context, card.animal, letter, card.hasHeart)
+                    } finally {
+                        sharing = false
+                    }
+                }
+            }
+        },
         nameActions = NameDialogActions(
             onSubmit = viewModel::onNameSubmitted,
             onDecline = viewModel::onNameDeclined,
@@ -152,6 +171,7 @@ fun DeckRoute(
 /**
  * Zustandslose Oberfläche (Unidirectional Data Flow): zeigt [uiState] an und meldet
  * Aktionen über [onCardSwiped] (rechts = süß), [onHeartGiven] und [onResetConfirmed].
+ * [onShareLetter] meldet den Tipp auf das Teilen-Symbol eines Briefchens.
  * Konfetti und Herzchenregen sind reine UI-Effekte; bei „Animationen entfernen“ entfallen sie.
  * Die übrigen Compose-Animationen folgen der Systemeinstellung von selbst.
  */
@@ -164,6 +184,7 @@ fun DeckScreen(
     modifier: Modifier = Modifier,
     nameActions: NameDialogActions = NameDialogActions(),
     onGestureGiven: (animalId: String) -> Unit = {},
+    onShareLetter: (CardUiState) -> Unit = {},
     notificationHint: NotificationHintActions? = null,
 ) {
     val palette = deckPalette()
@@ -256,6 +277,7 @@ fun DeckScreen(
                             scope.launch { joy.play(gesture) }
                             scope.launch { swipe.celebrate() }
                         },
+                        onShareLetter = { onShareLetter(top) },
                         modifier = cardSize
                             .onGloballyPositioned { cardOrigin = it.positionInRoot() }
                             .swipeable(

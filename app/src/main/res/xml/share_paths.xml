@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur der Cache-Unterordner für geteilte Tierbaby-Bilder wird freigegeben, sonst nichts. -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

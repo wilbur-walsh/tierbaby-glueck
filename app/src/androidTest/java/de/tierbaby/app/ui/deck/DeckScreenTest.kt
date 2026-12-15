@@ -7,8 +7,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tierbaby.app.R
@@ -305,6 +308,64 @@ class DeckScreenTest {
 
         composeRule.onNode(hasContentDescription("Piep! Ich hab dich lieb.", substring = true))
             .assertExists()
+    }
+
+    @Test
+    fun letter_showsShareSymbol_withoutVisibleText() {
+        setDeck(withLetter("Piep! Ich hab dich lieb."))
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_share_letter))
+            .assertExists()
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        // Nur das Symbol: kein sichtbarer Text „Gruß teilen“
+        composeRule.onNodeWithText(context.getString(R.string.action_share_letter))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutLetter_noShareSymbol() {
+        setDeck(state)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_share_letter))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun underCard_withLetter_hasNoShareSymbol() {
+        setDeck(state.copy(underCard = state.underCard.copy(letter = "Ich bin unten")))
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_share_letter))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun shareSymbol_hasRecommendedTouchSize() {
+        setDeck(withLetter("Piep!"))
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_share_letter))
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun shareSymbol_reportsTopCardWithOneClick() {
+        val shared = mutableListOf<CardUiState>()
+        val letterState = withLetter("Schnurr!")
+        composeRule.setContent {
+            DeckScreen(
+                uiState = letterState,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                onShareLetter = { shared += it },
+            )
+        }
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_share_letter))
+            .performClick()
+
+        assertEquals(listOf(letterState.topCard), shared)
     }
 
     @Test

@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Die Liste ist von Hand gepflegt: Sie darf nicht leer sein und keine Dubletten oder Lücken haben. */
+/**
+ * Die Liste ist von Hand gepflegt: Sie darf nicht leer sein und keine Dubletten oder Lücken
+ * haben.
+ */
 class OpenSourceLibrariesTest {
 
     @Test

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import de.tierbaby.app.R
 import de.tierbaby.app.ui.components.AnimalCanvas
 import de.tierbaby.app.ui.components.GestureIcon
+import de.tierbaby.app.ui.components.ShareIcon
 import de.tierbaby.app.ui.components.drawJoySymbols
 import de.tierbaby.app.ui.licenses.OpenSourceLicensesDialog
 
@@ -95,6 +97,12 @@ private val NEXT_COLOR = Color(0xFF7A6CF0)
 private val SHADOW_COLOR = Color(0x55AA466E)
 private val GESTURE_BUTTON_COLOR = Color(0xF2FFFFFF)
 private const val LETTER_TINT = 0.12f
+
+/**
+ * Tippfläche des Teilen-Symbols: 48 dp, die empfohlene Mindestgröße für Barrierefreiheit.
+ * Zugleich der freie Rand links und rechts der Überschrift, damit sie mittig bleibt.
+ */
+private val SHARE_BUTTON_SIZE = 48.dp
 
 /** Text auf der Karte: Zeilenhöhe in sp, wächst also mit der Schriftgröße mit. */
 private val CARD_TEXT_LINE_HEIGHT = 20.sp
@@ -157,6 +165,8 @@ internal fun AnimalCard(
     joy: JoyState? = null,
     /** null = keine Gesten anbieten (z. B. für die Karte darunter). */
     onGesture: ((Gesture) -> Unit)? = null,
+    /** Teilen des Briefchens; null = kein Teilen-Symbol (z. B. für die Karte darunter). */
+    onShareLetter: (() -> Unit)? = null,
 ) {
     val showGestures = onGesture != null && card.gestures.isNotEmpty()
     val shape = RoundedCornerShape(34.dp)
@@ -220,7 +230,7 @@ internal fun AnimalCard(
             }
         }
         // Ausklappen nur auf der obersten Karte; die Karte darunter ist nicht bedienbar.
-        CardText(card, palette, expandable = onGesture != null)
+        CardText(card, palette, expandable = onGesture != null, onShareLetter = onShareLetter)
     }
 }
 
@@ -250,7 +260,12 @@ private fun GestureBar(
 }
 
 @Composable
-private fun CardText(card: CardUiState, palette: DeckPalette, expandable: Boolean) {
+private fun CardText(
+    card: CardUiState,
+    palette: DeckPalette,
+    expandable: Boolean,
+    onShareLetter: (() -> Unit)?,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -273,7 +288,7 @@ private fun CardText(card: CardUiState, palette: DeckPalette, expandable: Boolea
             )
         }
         if (card.letter != null) {
-            LetterBubble(card.letter, palette, expandable)
+            LetterBubble(card.letter, palette, expandable, onShareLetter)
         } else {
             ExpandableText(
                 text = card.line,
@@ -301,23 +316,53 @@ private fun CardText(card: CardUiState, palette: DeckPalette, expandable: Boolea
 
 /** Die Nachricht aus der angetippten Push-Nachricht, wie ein kleines Briefchen. */
 @Composable
-private fun LetterBubble(letter: String, palette: DeckPalette, expandable: Boolean) {
+private fun LetterBubble(
+    letter: String,
+    palette: DeckPalette,
+    expandable: Boolean,
+    onShare: (() -> Unit)?,
+) {
     Column(
         Modifier
             .padding(top = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(palette.accent.copy(alpha = LETTER_TINT))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            // Mit Teilen-Symbol oben weniger Rand: Die Tippfläche bringt eigenen Abstand mit
+            .padding(
+                start = 14.dp,
+                end = 14.dp,
+                top = if (onShare != null) 0.dp else 8.dp,
+                bottom = 8.dp,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = stringResource(R.string.card_letter_title),
-            color = palette.accent,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
+        // Überschrift mittig; das Teilen-Symbol rechts daneben, ohne eigenen Text
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.card_letter_title),
+                // Rand nur mit Symbol: hält die Überschrift mittig, ohne sie zu überdecken
+                modifier = if (onShare != null) {
+                    Modifier.padding(horizontal = SHARE_BUTTON_SIZE)
+                } else {
+                    Modifier
+                },
+                color = palette.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onShare != null) {
+                ShareButton(
+                    tint = palette.accent,
+                    onClick = onShare,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(x = 8.dp),
+                )
+            }
+        }
         ExpandableText(
             text = letter,
             color = palette.ink,
@@ -326,6 +371,25 @@ private fun LetterBubble(letter: String, palette: DeckPalette, expandable: Boole
             expandable = expandable,
             modifier = Modifier.padding(top = 2.dp),
         )
+    }
+}
+
+/**
+ * Teilen-Symbol des Briefchens. Nur das Symbol ist sichtbar; Screenreader sagen einmal
+ * „Gruß teilen, Schaltfläche“. Der Tipp löst weder Konfetti noch Wischen aus.
+ */
+@Composable
+private fun ShareButton(tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.action_share_letter)
+    Box(
+        modifier
+            .size(SHARE_BUTTON_SIZE)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        ShareIcon(color = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -513,7 +577,8 @@ internal fun HeartIcon(modifier: Modifier = Modifier) {
 
 /**
  * Menü oben rechts mit „Alles zurücksetzen“ und „Open-Source-Lizenzen“. Weil sich das
- * Zurücksetzen nicht rückgängig machen lässt, kommt vorher eine Sicherheitsabfrage. Menü, Zurücksetzen, Bestätigen = 3 Klicks.
+ * Zurücksetzen nicht rückgängig machen lässt, kommt vorher eine Sicherheitsabfrage.
+ * Menü, Zurücksetzen, Bestätigen = 3 Klicks.
  */
 @Composable
 internal fun ResetMenu(

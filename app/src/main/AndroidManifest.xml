@@ -37,6 +37,18 @@
             android:name=".notification.StopGreetingsReceiver"
             android:exported="false" />
 
+        <!-- Gruß teilen: gibt nur das gerade geteilte Tierbaby-Bild aus dem Cache frei, und nur
+             lesend für die App, die der Nutzer im Teilen-Menü wählt. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <!-- WorkManager erst bei Bedarf starten (mit eigener Worker-Factory), nicht beim App-Start -->
         <provider
             android:name="androidx.startup.InitializationProvider"

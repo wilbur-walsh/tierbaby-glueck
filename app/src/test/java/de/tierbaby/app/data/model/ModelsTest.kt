@@ -34,7 +34,8 @@ class ModelsTest {
         assertFalse(animal.muzzle)
         assertFalse(animal.tall)
         assertFalse(animal.small)
-        assertTrue(Animal("i", "n", emptyList(), Color.White, Color.Black, Color.Gray).parts.isEmpty())
+        val plain = Animal("i", "n", emptyList(), Color.White, Color.Black, Color.Gray)
+        assertTrue(plain.parts.isEmpty())
     }
 
     @Test
@@ -48,7 +49,8 @@ class ModelsTest {
 
     @Test
     fun greeting_displayName_prefersNickname() {
-        assertEquals("Mimi", Greeting(animal, "hi", hasHeart = false, nickname = "Mimi").displayName)
+        val greeting = Greeting(animal, "hi", hasHeart = false, nickname = "Mimi")
+        assertEquals("Mimi", greeting.displayName)
     }
 
     @Test

@@ -63,8 +63,9 @@ class OfflineGreetingRepository(
         while (pool.isNotEmpty()) {
             val longestWaiting = pool.minOf { it.lastGreetedAt }
             val chosen = pool.filter { it.lastGreetedAt == longestWaiting }.random(random)
-            val messages = ratingSource.readMessages(chosen.animalId)
-                .ifEmpty { fallbackMessages[chosen.animalId].orEmpty().mapNotNull(Validation::message) }
+            val messages = ratingSource.readMessages(chosen.animalId).ifEmpty {
+                fallbackMessages[chosen.animalId].orEmpty().mapNotNull(Validation::message)
+            }
             if (messages.isNotEmpty()) return greeting(chosen, messages)
             pool = pool - chosen
         }
