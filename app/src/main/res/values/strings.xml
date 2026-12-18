@@ -6,6 +6,8 @@
     <string name="action_next">Nächstes Baby</string>
     <string name="action_cute">Süß! Dieses Baby schreibt dir ab und zu</string>
     <string name="action_heart">Herz verschenken</string>
+    <string name="cute_undo_message">Süß gemerkt 💌</string>
+    <string name="cute_undo_action">Rückgängig</string>
 
     <string name="badge_next">Bis bald!</string>
     <string name="badge_cute">Süß!</string>

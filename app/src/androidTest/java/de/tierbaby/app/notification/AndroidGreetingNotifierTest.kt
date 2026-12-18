@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -43,8 +44,14 @@ class AndroidGreetingNotifierTest {
         notifier.post(Greeting(ANIMALS.first(), "Gestern", hasHeart = false))
         notifier.post(Greeting(ANIMALS.first(), "Heute", hasHeart = true))
 
-        val shown = context.getSystemService(NotificationManager::class.java)
-            .activeNotifications.singleOrNull()
+        // Neuere Android-Versionen zeigen Benachrichtigungen verzögert an: kurz darauf warten.
+        val manager = context.getSystemService(NotificationManager::class.java)
+        var shown = manager.activeNotifications.singleOrNull()
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        while (shown == null && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(50)
+            shown = manager.activeNotifications.singleOrNull()
+        }
         assertNotNull(shown)
         assertEquals(
             "FLAG_ONLY_ALERT_ONCE würde die Ersatz-Nachricht stumm schalten",

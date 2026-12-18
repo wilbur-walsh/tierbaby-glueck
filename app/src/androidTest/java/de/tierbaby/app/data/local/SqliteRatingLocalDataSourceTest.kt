@@ -106,6 +106,21 @@ class SqliteRatingLocalDataSourceTest {
     }
 
     @Test
+    fun markGreeted_firstMessageStartsNameDeadline_questionIsRemembered() {
+        dataSource.markCute(id)
+        dataSource.markGreeted(id, atMillis = 1_000, message = "a", askedForName = false)
+        dataSource.markGreeted(id, atMillis = 2_000, message = "b", askedForName = false)
+        var candidate = dataSource.readGreetingCandidates().single()
+        assertEquals(1_000 + Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS, candidate.namePromptDueAt)
+        assertEquals(0L, candidate.lastNamePromptAt)
+
+        dataSource.markGreeted(id, atMillis = 3_000, message = "c", askedForName = true)
+        candidate = dataSource.readGreetingCandidates().single()
+        assertEquals(3_000L, candidate.lastNamePromptAt)
+        assertEquals(1_000 + Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS, candidate.namePromptDueAt)
+    }
+
+    @Test
     fun nickname_andMute_areStored() {
         dataSource.markCute(id)
         dataSource.setNickname(id, "Mausi 💕", atMillis = 10)

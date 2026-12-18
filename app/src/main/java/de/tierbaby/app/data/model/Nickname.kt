@@ -1,5 +1,7 @@
 package de.tierbaby.app.data.model
 
+import java.util.concurrent.TimeUnit
+
 /** Regeln für selbst vergebene Namen. Gilt in der Eingabe und beim Speichern. */
 object Nickname {
     const val MAX_LENGTH = 20
@@ -9,6 +11,12 @@ object Nickname {
 
     /** Nach einem „Nein danke“: so viele Nachrichten später wird erneut gefragt. */
     const val PROMPT_INTERVAL = 5
+
+    /**
+     * So lange nach seiner ersten Nachricht ist die erste Namensfrage fällig, auch wenn es
+     * bei vielen süßen Tierbabys reihum noch nicht seine 3. Nachricht wäre.
+     */
+    val FIRST_PROMPT_MAX_WAIT_MILLIS: Long = TimeUnit.DAYS.toMillis(7)
 
     enum class Error { Empty, TooLong, InvalidCharacters }
 

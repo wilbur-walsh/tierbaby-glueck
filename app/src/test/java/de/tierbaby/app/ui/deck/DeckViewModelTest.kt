@@ -605,4 +605,137 @@ class DeckViewModelTest {
         assertEquals(animal, restored.uiState.value.namePrompt!!.animal)
         assertEquals(animal, restored.uiState.value.topCard.animal)
     }
+
+    @Test
+    fun swipeRight_onNewAnimal_offersUndo() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val animal = viewModel.uiState.value.topCard.animal
+
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        assertEquals(animal, viewModel.uiState.value.cuteUndo?.animal)
+    }
+
+    @Test
+    fun swipeLeft_offersNoUndo() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onCardSwiped(SwipeDirection.Left)
+
+        assertNull(viewModel.uiState.value.cuteUndo)
+    }
+
+    @Test
+    fun swipeRight_onAlreadyCuteAnimal_offersNoUndo_soItStaysCute() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val animal = viewModel.uiState.value.topCard.animal
+        repository.markCute(animal.id)
+
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        assertNull(viewModel.uiState.value.cuteUndo)
+        assertTrue(repository.ratingOf(animal.id)!!.isCute)
+    }
+
+    @Test
+    fun undo_makesAnimalNotCute_andBringsItsCardBackOnTop() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val swiped = viewModel.uiState.value.topCard
+        viewModel.onCardSwiped(SwipeDirection.Right)
+        val nowOnTop = viewModel.uiState.value.topCard
+
+        viewModel.onUndoCute()
+
+        val state = viewModel.uiState.value
+        assertFalse(repository.ratingOf(swiped.animal.id)!!.isCute)
+        assertEquals(swiped.animal, state.topCard.animal)
+        assertFalse(state.topCard.isCute)
+        assertEquals(nowOnTop.key, state.underCard.key)
+        assertNull(state.cuteUndo)
+    }
+
+    @Test
+    fun undo_ofTheOnlyCuteAnimal_stopsDailyWork() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        viewModel.onUndoCute()
+
+        assertEquals(1, scheduler.cancelCalls)
+    }
+
+    @Test
+    fun undo_whileOtherAnimalsStayCute_keepsDailyWork() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val other = ANIMALS.first { it != viewModel.uiState.value.topCard.animal }
+        repository.markCute(other.id)
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        viewModel.onUndoCute()
+
+        assertEquals(0, scheduler.cancelCalls)
+        assertTrue(repository.ratingOf(other.id)!!.isCute)
+    }
+
+    @Test
+    fun undo_keepsHeart() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val animal = viewModel.uiState.value.topCard.animal
+        viewModel.onHeartGiven()
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        viewModel.onUndoCute()
+
+        assertTrue(repository.ratingOf(animal.id)!!.hasHeart)
+    }
+
+    @Test
+    fun dismissed_keepsAnimalCute_andEndsOffer() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val animal = viewModel.uiState.value.topCard.animal
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        viewModel.onUndoDismissed()
+        viewModel.onUndoCute() // kommt zu spät: nichts passiert mehr
+
+        assertTrue(repository.ratingOf(animal.id)!!.isCute)
+        assertNull(viewModel.uiState.value.cuteUndo)
+    }
+
+    @Test
+    fun secondCuteSwipe_replacesOffer_undoAffectsOnlyTheLastOne() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        val first = viewModel.uiState.value.topCard.animal
+        viewModel.onCardSwiped(SwipeDirection.Right)
+        val second = viewModel.uiState.value.topCard.animal
+        val firstOffer = viewModel.uiState.value.cuteUndo!!.id
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        assertEquals(second, viewModel.uiState.value.cuteUndo?.animal)
+        assertNotEquals(firstOffer, viewModel.uiState.value.cuteUndo?.id)
+        viewModel.onUndoCute()
+
+        assertTrue(repository.ratingOf(first.id)!!.isCute)
+        assertFalse(repository.ratingOf(second.id)!!.isCute)
+    }
+
+    @Test
+    fun reset_endsOffer() = runTest {
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        viewModel.onCardSwiped(SwipeDirection.Right)
+
+        viewModel.onResetConfirmed()
+
+        assertNull(viewModel.uiState.value.cuteUndo)
+    }
 }

@@ -196,6 +196,153 @@ class OfflineGreetingRepositoryTest {
         assertTrue(greeting.longsForGesture)
     }
 
+    // Erste Namensfrage bei vielen süßen Tierbabys: Frist statt wochenlangem Warten.
+
+    private val others = ANIMALS.filter { it != kitten && it != puppy }.take(9)
+
+    @Test
+    fun manyAnimals_overdueFirstNameQuestion_jumpsTheQueue() = runTest {
+        dataSource.markCute(kitten.id)
+        val repository = createRepository()
+        assertFalse(repository.greet(nowMillis = day)!!.asksForName)
+        others.forEach { dataSource.markCute(it.id) }
+
+        // Reihum wären jetzt die 9 neuen dran, das Kätzchen erst ab Tag 11.
+        val meanwhile = (2L..7L).map { repository.greet(nowMillis = it * day)!! }
+        assertTrue(meanwhile.none { it.animal == kitten || it.asksForName })
+
+        // Eine Woche nach seiner ersten Nachricht fragt es vor der Reihe nach dem Namen.
+        val dayEight = repository.greet(nowMillis = 8 * day)!!
+        assertEquals(kitten, dayEight.animal)
+        assertTrue(dayEight.asksForName)
+    }
+
+    @Test
+    fun overdueNameQuestions_atMostEveryOtherMessage() = runTest {
+        dataSource.markCute(kitten.id)
+        dataSource.markCute(puppy.id)
+        val repository = createRepository()
+        val firstTwo = setOf(
+            repository.greet(nowMillis = day)!!.animal,
+            repository.greet(nowMillis = day + 1)!!.animal,
+        )
+        assertEquals(setOf(kitten, puppy), firstTwo)
+        others.forEach { dataSource.markCute(it.id) }
+        (2L..7L).forEach { repository.greet(nowMillis = it * day) }
+
+        val dayEight = repository.greet(nowMillis = 8 * day + 1)!!
+        val dayNine = repository.greet(nowMillis = 9 * day)!!
+        val dayTen = repository.greet(nowMillis = 10 * day)!!
+
+        assertTrue(dayEight.asksForName)
+        // Direkt danach ist wieder ein anderes Tierbaby reihum dran, ohne Namensfrage.
+        assertTrue(dayNine.animal in others)
+        assertFalse(dayNine.asksForName)
+        assertTrue(dayTen.asksForName)
+        assertEquals(setOf(kitten, puppy), setOf(dayEight.animal, dayTen.animal))
+    }
+
+    @Test
+    fun fewAnimals_questionsStayCountBased() = runTest {
+        dataSource.markCute(kitten.id)
+        val repository = createRepository()
+        val askedOnDay = (1L..18L).filter {
+            repository.greet(nowMillis = it * day)!!.asksForName
+        }
+        assertEquals(listOf(3L, 8L, 13L, 18L), askedOnDay)
+    }
+
+    @Test
+    fun afterFirstQuestion_noMoreQueueJumping() = runTest {
+        dataSource.markCute(kitten.id)
+        val repository = createRepository()
+        repository.greet(nowMillis = day)
+        others.forEach { dataSource.markCute(it.id) }
+        (2L..8L).forEach { repository.greet(nowMillis = it * day) } // Tag 8: erste Frage
+
+        // Unbeantwortet: Die nächste Frage kommt wie bisher erst 5 Nachrichten später.
+        val later = (9L..40L).map { repository.greet(nowMillis = it * day)!! }
+        assertTrue(later.none { it.animal == kitten && it.asksForName })
+    }
+
+    @Test
+    fun mutedOrNamed_neverJumpTheQueue() = runTest {
+        dataSource.markCute(kitten.id)
+        dataSource.markCute(puppy.id)
+        val repository = createRepository()
+        repository.greet(nowMillis = day)
+        repository.greet(nowMillis = day + 1)
+        dataSource.muteNamePrompt(kitten.id)
+        dataSource.setNickname(puppy.id, "Wuffi", atMillis = day)
+        dataSource.recordGesture(puppy.id, atMillis = 9 * day) // keine Sehnsucht
+        others.forEach { dataSource.markCute(it.id) }
+
+        val greetings = (2L..9L).map { repository.greet(nowMillis = it * day)!! }
+        assertTrue(greetings.none { it.animal == kitten || it.animal == puppy })
+    }
+
+    @Test
+    fun overdueAnimalWithoutMessages_isSkipped_nextOverdueAsks() = runTest {
+        val messages = HashMap(GREETINGS)
+        val source = FakeRatingLocalDataSource(messages = messages)
+        val repository = OfflineGreetingRepository(
+            animals = ANIMALS,
+            fallbackMessages = messages,
+            ratingSource = source,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            random = Random(7),
+        )
+        source.markCute(kitten.id)
+        repository.greet(nowMillis = day)
+        source.markCute(puppy.id)
+        repository.greet(nowMillis = day + 1)
+        others.forEach { source.markCute(it.id) }
+        (2L..7L).forEach { repository.greet(nowMillis = it * day) }
+
+        messages.remove(kitten.id) // Kätzchen hätte die älteste Frist, aber keine Nachricht
+        val dayEight = repository.greet(nowMillis = 8 * day + 1)!!
+
+        assertEquals(puppy, dayEight.animal)
+        assertTrue(dayEight.asksForName)
+    }
+
+    @Test
+    fun longing_goesBeforeOverdueNameQuestion_whichFollowsNextDay() = runTest {
+        dataSource.markCute(puppy.id)
+        val repository = createRepository()
+        repository.greet(nowMillis = day) // Frist des Welpen: Tag 8
+        dataSource.markCute(kitten.id)
+        dataSource.setNickname(kitten.id, "Mausi", atMillis = 5 * day) // Sehnsucht ab Tag 8
+        others.forEach { dataSource.markCute(it.id) }
+        (2L..7L).forEach { repository.greet(nowMillis = it * day) }
+
+        val dayEight = repository.greet(nowMillis = 8 * day)!!
+        val dayNine = repository.greet(nowMillis = 9 * day)!!
+
+        assertEquals(kitten, dayEight.animal)
+        assertTrue(dayEight.longsForGesture)
+        assertFalse(dayEight.asksForName)
+        assertEquals(puppy, dayNine.animal)
+        assertTrue(dayNine.asksForName)
+    }
+
+    @Test
+    fun tenAnimalsAtOnce_everyoneAsksWithinTwoWeeks_withoutNagging() = runTest {
+        val ten = listOf(kitten) + others
+        ten.forEach { dataSource.markCute(it.id) }
+        val repository = createRepository()
+        val greetings = (1L..40L).map { it to repository.greet(nowMillis = it * day)!! }
+
+        ten.forEach { animal ->
+            val own = greetings.filter { it.second.animal == animal }
+            val firstDay = own.first().first
+            val firstQuestion = own.first { it.second.asksForName }.first
+            assertTrue("${animal.id}: $firstDay → $firstQuestion", firstQuestion - firstDay <= 14)
+        }
+        // Reihum ohne Frist wäre die erste Frage erst nach rund 3 Wochen gekommen.
+        assertTrue(greetings.count { it.second.asksForName } <= greetings.size / 2)
+    }
+
     @Test
     fun picking_aloneStoresNothing_onlyMarkGreetedCounts() = runTest {
         dataSource.markCute(kitten.id)

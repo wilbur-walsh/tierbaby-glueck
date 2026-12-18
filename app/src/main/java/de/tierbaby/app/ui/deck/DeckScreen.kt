@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,8 +56,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.withStarted
@@ -176,6 +181,8 @@ fun DeckRoute(
             null
         },
         onGestureGiven = viewModel::onGestureGiven,
+        onUndoCute = viewModel::onUndoCute,
+        onUndoDismissed = viewModel::onUndoDismissed,
         onShareLetter = { card ->
             if (card.letter != null && pendingShareKey == null && !shareCooldown) {
                 pendingShareKey = card.key
@@ -195,6 +202,7 @@ fun DeckRoute(
  * Zustandslose Oberfläche (Unidirectional Data Flow): zeigt [uiState] an und meldet
  * Aktionen über [onCardSwiped] (rechts = süß), [onHeartGiven] und [onResetConfirmed].
  * [onShareLetter] meldet den Tipp auf das Teilen-Symbol eines Briefchens.
+ * Nach dem Süßen zeigt eine Leiste „Rückgängig“ ([onUndoCute], abgelaufen: [onUndoDismissed]).
  * Konfetti und Herzchenregen sind reine UI-Effekte; bei „Animationen entfernen“ entfallen sie.
  * Die übrigen Compose-Animationen folgen der Systemeinstellung von selbst.
  */
@@ -209,6 +217,8 @@ fun DeckScreen(
     onGestureGiven: (animalId: String) -> Unit = {},
     onShareLetter: (CardUiState) -> Unit = {},
     notificationHint: NotificationHintActions? = null,
+    onUndoCute: () -> Unit = {},
+    onUndoDismissed: () -> Unit = {},
 ) {
     val palette = deckPalette()
     val context = LocalContext.current
@@ -234,6 +244,22 @@ fun DeckScreen(
     var cardOrigin by remember { mutableStateOf(Offset.Zero) }
     var heartCenter by remember { mutableStateOf(Offset.Zero) }
     var screenWidth by remember { mutableFloatStateOf(1000f) }
+    val snackbarHost = remember { SnackbarHostState() }
+    val undoMessage = stringResource(R.string.cute_undo_message)
+    val undoAction = stringResource(R.string.cute_undo_action)
+    val currentOnUndo by rememberUpdatedState(onUndoCute)
+    val currentOnUndoDismissed by rememberUpdatedState(onUndoDismissed)
+    // Je Süßen einmal: Ein neues Süßen ersetzt die Leiste, ihr altes Angebot verfällt.
+    LaunchedEffect(uiState.cuteUndo?.id) {
+        if (uiState.cuteUndo == null) return@LaunchedEffect
+        val result = snackbarHost.showSnackbar(
+            message = undoMessage,
+            actionLabel = undoAction,
+            withDismissAction = false,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) currentOnUndo() else currentOnUndoDismissed()
+    }
 
     fun flyOut(direction: SwipeDirection) {
         val sign = if (direction == SwipeDirection.Right) 1f else -1f
@@ -345,6 +371,14 @@ fun DeckScreen(
             )
         }
         ParticleLayer(particles, Modifier.fillMaxSize())
+        // „Süß gemerkt · Rückgängig“ unten, wie bei Android üblich; Wischen bleibt möglich
+        SnackbarHost(
+            hostState = snackbarHost,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 
     uiState.namePrompt?.let { prompt ->
@@ -410,7 +444,7 @@ private fun DeckControls(
             },
         ) { HeartIcon() }
         RoundButton(60.dp, palette.card, stringResource(R.string.action_cute), onCute) {
-            Chevron(palette.ink, left = false)
+            CuteIcon(palette.ink)
         }
     }
 }

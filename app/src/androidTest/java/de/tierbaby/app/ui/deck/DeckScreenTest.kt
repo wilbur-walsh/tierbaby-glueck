@@ -69,7 +69,9 @@ class DeckScreenTest {
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.action_cute))
             .performClick()
-        composeRule.waitUntil(timeoutMillis = 2_000) { swipes.isNotEmpty() }
+        // Flug-Animation in Testzeit abspielen: unabhängig vom Tempo des Geräts.
+        composeRule.mainClock.advanceTimeBy(FLY_OUT_MILLIS)
+        composeRule.waitForIdle()
         assertEquals(listOf(SwipeDirection.Right), swipes)
     }
 
@@ -86,7 +88,9 @@ class DeckScreenTest {
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.action_next))
             .performClick()
-        composeRule.waitUntil(timeoutMillis = 2_000) { swipes.isNotEmpty() }
+        // Flug-Animation in Testzeit abspielen: unabhängig vom Tempo des Geräts.
+        composeRule.mainClock.advanceTimeBy(FLY_OUT_MILLIS)
+        composeRule.waitForIdle()
         assertEquals(listOf(SwipeDirection.Left), swipes)
     }
 
@@ -275,6 +279,54 @@ class DeckScreenTest {
     }
 
     private val longText = (1..40).joinToString(" ") { "Wort$it" } // weit über 4 Zeilen
+
+    @Test
+    fun afterCute_undoBarAppears_andUndoReportsBack() {
+        var undone = 0
+        val offer = state.copy(cuteUndo = CuteUndoUiState(id = 7, animal = ANIMALS[0]))
+        composeRule.setContent {
+            DeckScreen(
+                uiState = offer,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                onUndoCute = { undone++ },
+            )
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.cute_undo_message)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.cute_undo_action)).performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(1, undone)
+    }
+
+    @Test
+    fun undoBar_expires_andReportsDismissed() {
+        var dismissed = 0
+        val offer = state.copy(cuteUndo = CuteUndoUiState(id = 8, animal = ANIMALS[0]))
+        composeRule.setContent {
+            DeckScreen(
+                uiState = offer,
+                onCardSwiped = {},
+                onHeartGiven = {},
+                onResetConfirmed = {},
+                onUndoDismissed = { dismissed++ },
+            )
+        }
+
+        composeRule.waitUntil(timeoutMillis = 15_000) { dismissed == 1 }
+        composeRule.onNodeWithText(context.getString(R.string.cute_undo_action))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutCuteUndo_noUndoBar() {
+        setDeck(state)
+
+        composeRule.onNodeWithText(context.getString(R.string.cute_undo_action))
+            .assertDoesNotExist()
+    }
 
     private fun setDeck(uiState: DeckUiState) {
         composeRule.setContent {
@@ -499,3 +551,6 @@ class DeckScreenTest {
             .assertExists()
     }
 }
+
+/** Länger als die Flug-Animation der Karte. */
+private const val FLY_OUT_MILLIS = 1_000L

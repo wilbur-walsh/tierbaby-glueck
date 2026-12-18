@@ -19,6 +19,10 @@ data class GreetingCandidate(
     val lastGestureAt: Long = 0,
     /** Wann es zuletzt per Push um eine Geste gebeten hat; 0 = nie. */
     val lastLongingAt: Long = 0,
+    /** Ab wann die erste Namensfrage fällig ist; 0 = noch keine Nachricht geschickt. */
+    val namePromptDueAt: Long = 0,
+    /** Wann es zuletzt nach einem Namen gefragt hat; 0 = nie, 1 = früher (vor Version 5). */
+    val lastNamePromptAt: Long = 0,
 )
 
 /**
@@ -43,7 +47,8 @@ interface RatingLocalDataSource {
     /**
      * Merkt sich die gesendete Nachricht und zählt mit. [askedForName] = diese Nachricht
      * hat nach einem Namen gefragt: die nächste Frage kommt [Nickname.PROMPT_INTERVAL]
-     * Nachrichten später, falls bis dahin kein Name vergeben wurde.
+     * Nachrichten später, falls bis dahin kein Name vergeben wurde. Die erste Nachricht
+     * startet die Frist [Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS] für die erste Frage.
      */
     fun markGreeted(
         animalId: String,
@@ -118,8 +123,8 @@ class SqliteRatingLocalDataSource(private val db: TierDb) : RatingLocalDataSourc
         val result = ArrayList<GreetingCandidate>()
         db.readableDatabase.rawQuery(
             "SELECT animal_id, heart, last_greeted_at, last_message, nickname, greet_count, " +
-                "name_prompt_at, name_prompt_muted, last_gesture_at, last_longing_at " +
-                "FROM rating WHERE cute = 1",
+                "name_prompt_at, name_prompt_muted, last_gesture_at, last_longing_at, " +
+                "name_prompt_due_at, last_name_prompt_at FROM rating WHERE cute = 1",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -134,6 +139,8 @@ class SqliteRatingLocalDataSource(private val db: TierDb) : RatingLocalDataSourc
                     namePromptMuted = c.getInt(7) == 1,
                     lastGestureAt = c.getLong(8),
                     lastLongingAt = c.getLong(9),
+                    namePromptDueAt = c.getLong(10),
+                    lastNamePromptAt = c.getLong(11),
                 )
             }
         }
@@ -162,7 +169,10 @@ class SqliteRatingLocalDataSource(private val db: TierDb) : RatingLocalDataSourc
                 "greet_count = greet_count + 1, " +
                 "name_prompt_at = CASE WHEN ? = 1 THEN greet_count + 1 + ? " +
                 "ELSE name_prompt_at END, " +
-                "last_longing_at = CASE WHEN ? = 1 THEN ? ELSE last_longing_at END " +
+                "last_longing_at = CASE WHEN ? = 1 THEN ? ELSE last_longing_at END, " +
+                "name_prompt_due_at = CASE WHEN name_prompt_due_at = 0 THEN ? " +
+                "ELSE name_prompt_due_at END, " +
+                "last_name_prompt_at = CASE WHEN ? = 1 THEN ? ELSE last_name_prompt_at END " +
                 "WHERE animal_id = ?",
             arrayOf<Any>(
                 atMillis,
@@ -170,6 +180,9 @@ class SqliteRatingLocalDataSource(private val db: TierDb) : RatingLocalDataSourc
                 if (askedForName) 1 else 0,
                 Nickname.PROMPT_INTERVAL,
                 if (longedForGesture) 1 else 0,
+                atMillis,
+                atMillis + Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS,
+                if (askedForName) 1 else 0,
                 atMillis,
                 animalId,
             ),

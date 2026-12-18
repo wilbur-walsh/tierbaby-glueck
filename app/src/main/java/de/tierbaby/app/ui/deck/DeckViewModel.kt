@@ -63,12 +63,16 @@ class DeckViewModel(
     // Überlebt auch, wenn Android die App im Hintergrund beendet: die offene Frage bleibt.
     private val namePrompt = MutableStateFlow(restoreNamePrompt())
 
+    /** Zuletzt neu gesüßte Karte, solange „Rückgängig“ angeboten wird. */
+    private val cuteUndo = MutableStateFlow<DrawnCard?>(null)
+
     val uiState: StateFlow<DeckUiState> = combine(
         deck,
         repository.getSeenCountStream().onStart { emit(INITIAL_SEEN) },
         repository.getRatingsStream().onStart { emit(emptyMap()) },
         namePrompt,
-    ) { d, seen, ratings, prompt ->
+        cuteUndo,
+    ) { d, seen, ratings, prompt, undo ->
         DeckUiState(
             topCard = d.top.toUiState(ratings),
             underCard = d.under.toUiState(ratings),
@@ -81,6 +85,7 @@ class DeckViewModel(
                     step = it.step,
                 )
             },
+            cuteUndo = undo?.let { CuteUndoUiState(id = it.key, animal = it.animal) },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -131,11 +136,39 @@ class DeckViewModel(
         deck.value = Deck(top = current.under, under = drawCard())
         viewModelScope.launch {
             if (direction == SwipeDirection.Right) {
+                val animalId = current.top.animal.id
+                val wasCute = repository.getRatingsStream().first()[animalId]?.isCute == true
                 // Nur planen, was gespeichert ist: Sonst fände der Worker kein Tierbaby.
-                if (repository.markCute(current.top.animal.id)) greetingScheduler.scheduleDaily()
+                if (repository.markCute(animalId)) {
+                    greetingScheduler.scheduleDaily()
+                    // Rückgängig nur, wenn sich etwas geändert hat: War es schon süß, bleibt es.
+                    cuteUndo.value = if (wasCute) null else current.top
+                }
             }
             repository.recordSeen()
         }
+    }
+
+    /**
+     * „Rückgängig“ nach dem Süßen: Das Tierbaby ist nicht mehr süß und meldet sich nicht,
+     * seine Karte kommt wieder nach oben. Ist danach kein Tierbaby mehr süß, endet auch die
+     * tägliche Hintergrundarbeit. Herz und Name bleiben unberührt.
+     */
+    fun onUndoCute() {
+        val card = cuteUndo.value ?: return
+        cuteUndo.value = null
+        deck.value = Deck(top = card.copy(key = nextKey++), under = deck.value.top)
+        viewModelScope.launch {
+            if (repository.unmarkCute(card.animal.id)) {
+                val anyCuteLeft = repository.getRatingsStream().first().values.any { it.isCute }
+                if (!anyCuteLeft) greetingScheduler.cancelDaily()
+            }
+        }
+    }
+
+    /** Die Leiste „Rückgängig“ ist abgelaufen oder wurde weggewischt: Süß bleibt süß. */
+    fun onUndoDismissed() {
+        cuteUndo.value = null
     }
 
     /** Die oberste Karte bekommt ein Herz: ihre Augen funkeln ab jetzt. */
@@ -149,6 +182,7 @@ class DeckViewModel(
      * keine Bewertungen, keine Herzen, Zähler beginnt wieder bei der ersten Karte.
      */
     fun onResetConfirmed() {
+        cuteUndo.value = null
         viewModelScope.launch {
             resetApp()
             drawPile.clear()

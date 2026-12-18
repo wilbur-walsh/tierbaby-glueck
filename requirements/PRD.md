@@ -265,6 +265,39 @@ Tierbaby-Glück begann als Web-Seite mit zufälligen Tierbaby-Bildern zum Wische
 
 ---
 
+### Version 13.0 – [17.12.2026]
+> **Status:** Abgeschlossen
+
+#### Feature 13.1: [Eindeutiger Süß-Knopf]
+- **Beschreibung:** Der Süß-Knopf unter der Karte zeigte einen Pfeil nach rechts („›“), der leicht als „weiter“ verstanden wurde. So wurden Tierbabys versehentlich gesüßt. Der Knopf bekommt ein eindeutiges Süß-Symbol.
+- **User Story:** Als App User möchte ich auf den ersten Blick erkennen, welcher Knopf ein Tierbaby süßt, um nicht versehentlich Tierbabys zu süßen.
+- **Akzeptanzkriterien:**
+- Kriterium 1: Der Süß-Knopf zeigt ein strahlendes Gesicht mit fröhlich zugekniffenen Augen und roten Bäckchen statt eines Pfeils.
+- Kriterium 2: Der Knopf wirkt weiterhin wie Wischen nach rechts; Screenreader sagen „Süß! Dieses Baby schreibt dir ab und zu“.
+
+#### Feature 13.2: [Süßen rückgängig machen]
+- **Beschreibung:** Nach dem Süßen erscheint unten für einige Sekunden die Leiste „Süß gemerkt 💌 · Rückgängig“. Ein Tipp auf „Rückgängig“ nimmt das Süßen zurück.
+- **User Story:** Als App User möchte ich ein versehentliches Süßen sofort zurücknehmen können, um nur Grüße von Tierbabys zu bekommen, die ich wirklich süß finde.
+- **Akzeptanzkriterien:**
+- Kriterium 1: Nach jedem neuen Süßen (Wischen nach rechts oder Süß-Knopf) erscheint die Leiste „Süß gemerkt 💌 · Rückgängig“ für einige Sekunden.
+- Kriterium 2: Ein Tipp auf „Rückgängig“ macht das Tierbaby wieder nicht süß; es meldet sich nicht per Push-Nachricht. Seine Karte kommt wieder nach oben.
+- Kriterium 3: Herz und Name des Tierbabys bleiben erhalten.
+- Kriterium 4: Ist danach kein Tierbaby mehr süß, endet die tägliche Hintergrundarbeit.
+- Kriterium 5: War das Tierbaby schon vorher süß, erscheint keine Leiste.
+- Kriterium 6: Nur das zuletzt gesüßte Tierbaby lässt sich zurücknehmen; ein neues Süßen ersetzt die Leiste.
+
+#### Feature 13.3: [Namensfrage ohne lange Wartezeit]
+- **Beschreibung:** Tierbabys melden sich reihum, höchstens eine Push-Nachricht pro Tag. Bei vielen süßen Tierbabys kam die 3. Nachricht und damit die Namensfrage erst nach Wochen. Die erste Namensfrage bekommt deshalb eine Frist; ist sie abgelaufen, darf das Tierbaby vor der Reihe fragen. Sonst bleibt alles wie bisher.
+- **User Story:** Als App User möchte ich, dass meine Tierchen, die ich gesüßt habe, sich schon nach einiger Zeit melden und um einen Namen bitten, damit ich einen persönlichen Bezug zu ihnen habe.
+- **Akzeptanzkriterien:**
+- Kriterium 1: Eine Woche nach seiner ersten Push-Nachricht ist die erste Namensfrage eines Tierbabys fällig, auch wenn es reihum noch nicht seine 3. Nachricht wäre.
+- Kriterium 2: Ein Tierbaby mit fälliger Namensfrage darf vor der Reihe dran sein; bei mehreren fragt zuerst das mit der ältesten Frist.
+- Kriterium 3: Höchstens jede zweite Push-Nachricht ist so vorgezogen; dazwischen kommen die anderen Tierbabys wie gewohnt dran. Es bleibt bei höchstens einer Push-Nachricht pro Tag.
+- Kriterium 4: Bei wenigen Tierbabys bleibt es bei der 3. Push-Nachricht. Wiederholungen nach „Nein danke“ kommen wie bisher alle 5 Nachrichten, „Nicht mehr fragen“ und ein vergebener Name beenden die Frage.
+- Kriterium 5: Bestehende Daten bleiben beim Update erhalten; Tierbabys, die sich schon gemeldet haben, bekommen die Frist ab ihrer letzten Nachricht.
+
+---
+
 ## 5. Change Log
 - **Vorläufer (Web-Seite):** Hinzufügen von Feature 0.1. Zufällige Tierbaby-Bilder zum Wischen, Konfetti beim Antippen.
 - **Ausbaustufe 1 (MVP):** Hinzufügen von Feature 1.1, Feature 1.2 und Feature 1.3. Native Android-App mit 28 Tierbabys und wechselnden Sprüchen, Konfetti und Herzchenregen. Umsetzung nach KPIs, Architektur-Empfehlungen und Coding Guidelines.
@@ -278,9 +311,9 @@ Tierbaby-Glück begann als Web-Seite mit zufälligen Tierbaby-Bildern zum Wische
 - **Nachtrag (09.12.2026):** Feature 7.1 um Kriterium 5 ergänzt. Entscheidung: insgesamt höchstens eine Push-Nachricht pro Tag, die süßen Tierbabys wechseln sich ab, damit die Grüße etwas Besonderes bleiben. Die Idee eines Tageskontingents (2–3 Nachrichten pro Tag) wurde verworfen.
 - **v11.0 (12.12.2026):** Hinzufügen von Feature 11.1, Feature 11.2, Feature 11.3, Feature 11.4 und Feature 11.5. Neuer Kartenhinweis „Denkt an dich und schreibt dir bald 💌“. Push-Nachricht antippen öffnet das Tierbaby mit seinem Briefchen. Lange Texte ausklappen. Open-Source-Lizenzen. Baseline-Profil. Paket-ID geändert auf de.lazyjoe.tierbaby (Achtung: Installationen mit der alten Paket-ID de.tierbaby.app werden nicht überschrieben; die alte App muss nach dem Übertragen der Daten deinstalliert werden). Android Gradle Plugin vorübergehend auf 9.4.0.
 - **v12.0 (15.12.2026):** Hinzufügen von Feature 12.1 und Feature 12.2. Tierbaby-Grüße mit Bild und Text teilen, ohne zusätzlichen Text. Fix: Push-Nachricht vom Sperrbildschirm zeigt das richtige Tierbaby; alter Gruß wird beim Wiedereröffnen aus „Zuletzt verwendet“ nicht erneut gezeigt. Stil-Korrekturen und zahlreiche neue Tests.
+- **v13.0 (17.12.2026):** Hinzufügen von Feature 13.1, Feature 13.2 und Feature 13.3. Eindeutiges Süß-Symbol statt Pfeil. „Rückgängig“ nach dem Süßen. Erste Namensfrage eine Woche nach der ersten Push-Nachricht fällig und dann vorgezogen, sodass Tierbabys auch bei vielen süßen Tierbabys in der Regel innerhalb von rund 2 Wochen nach ihrem Namen fragen (Datenbank-Version 5). Stil-Korrekturen (Import-Reihenfolge, Zeilenlänge). Tests für das Datenbank-Update; Gerätetests unabhängig vom Gerätetempo.
 
 ---
 
 ## 6. Offene Punkte
-- Stil-Korrekturen für das nächste Update: Import-Reihenfolge in DeckScreen.kt, ShareFlowTest.kt und GreetingSharingTest.kt; eine Zeile mit 102 Zeichen in ShareFlowTest.kt.
 - Nach einem Android Studio Update: Android Gradle Plugin wieder auf 9.5.3 stellen.

@@ -98,6 +98,9 @@ private val SHADOW_COLOR = Color(0x55AA466E)
 private val GESTURE_BUTTON_COLOR = Color(0xF2FFFFFF)
 private const val LETTER_TINT = 0.12f
 
+/** Bäckchen des Süß-Symbols, in hell und dunkel gut sichtbar. */
+private val CHEEK_COLOR = Color(0xFFFF8A9B)
+
 /**
  * Tippfläche des Teilen-Symbols: 48 dp, die empfohlene Mindestgröße für Barrierefreiheit.
  * Zugleich der freie Rand links und rechts der Überschrift, damit sie mittig bleibt.
@@ -554,6 +557,37 @@ internal fun Chevron(color: Color, left: Boolean, modifier: Modifier = Modifier)
             lineTo(w * endX, w * 0.8f)
         }
         drawPath(path, color, style = stroke)
+    }
+}
+
+/**
+ * Symbol des Süß-Knopfs: ein strahlendes Gesicht mit fröhlich zugekniffenen Augen und
+ * roten Bäckchen. Eindeutig „süß“, kein Pfeil, der wie „weiter“ aussieht.
+ */
+@Composable
+internal fun CuteIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(30.dp)) {
+        val s = size.width / 24f
+        val stroke = Stroke(width = 1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(color, radius = 10f * s, center = Offset(12f * s, 12f * s), style = stroke)
+        // Fröhlich zugekniffene Augen: ^ ^
+        for (x in listOf(8.4f, 15.6f)) {
+            val eye = Path().apply {
+                moveTo((x - 2f) * s, 10.6f * s)
+                quadraticTo(x * s, 7.6f * s, (x + 2f) * s, 10.6f * s)
+            }
+            drawPath(eye, color, style = stroke)
+        }
+        // Breites Lächeln
+        val smile = Path().apply {
+            moveTo(7.6f * s, 14f * s)
+            quadraticTo(12f * s, 19.2f * s, 16.4f * s, 14f * s)
+        }
+        drawPath(smile, color, style = stroke)
+        // Rote Bäckchen
+        for (x in listOf(5.9f, 18.1f)) {
+            drawCircle(CHEEK_COLOR, radius = 1.6f * s, center = Offset(x * s, 13.6f * s))
+        }
     }
 }
 

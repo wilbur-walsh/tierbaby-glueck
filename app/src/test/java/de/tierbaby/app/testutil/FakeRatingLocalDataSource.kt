@@ -22,6 +22,8 @@ class FakeRatingLocalDataSource(
         var muted: Boolean = false,
         var lastGestureAt: Long = 0,
         var lastLongingAt: Long = 0,
+        var namePromptDueAt: Long = 0,
+        var lastNamePromptAt: Long = 0,
     )
 
     private val rows = LinkedHashMap<String, Row>()
@@ -81,6 +83,8 @@ class FakeRatingLocalDataSource(
                 namePromptMuted = row.muted,
                 lastGestureAt = row.lastGestureAt,
                 lastLongingAt = row.lastLongingAt,
+                namePromptDueAt = row.namePromptDueAt,
+                lastNamePromptAt = row.lastNamePromptAt,
             )
         }
     }
@@ -102,8 +106,14 @@ class FakeRatingLocalDataSource(
             lastAt = atMillis
             lastMessage = message
             greetCount += 1
-            if (askedForName) namePromptAt = greetCount + Nickname.PROMPT_INTERVAL
+            if (askedForName) {
+                namePromptAt = greetCount + Nickname.PROMPT_INTERVAL
+                lastNamePromptAt = atMillis
+            }
             if (longedForGesture) lastLongingAt = atMillis
+            if (namePromptDueAt == 0L) {
+                namePromptDueAt = atMillis + Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS
+            }
         }
     }
 

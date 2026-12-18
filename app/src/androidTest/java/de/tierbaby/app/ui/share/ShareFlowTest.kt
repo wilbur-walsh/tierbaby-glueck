@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intended
@@ -27,7 +28,6 @@ import androidx.test.runner.lifecycle.Stage
 import de.tierbaby.app.LaunchRequest
 import de.tierbaby.app.MainActivity
 import de.tierbaby.app.R
-import androidx.test.core.app.ActivityScenario
 import de.tierbaby.app.data.model.ANIMALS
 import de.tierbaby.app.ui.deck.SHARE_COOLDOWN_MS
 import org.hamcrest.CoreMatchers.allOf
@@ -139,7 +139,8 @@ class ShareFlowTest {
     @Test
     fun recreateRightAfterTap_opensExactlyOneShareMenu() {
         val request = LaunchRequest.ShowAnimal(animal.id, message)
-        ActivityScenario.launch<MainActivity>(MainActivity.intent(context, request)).use { scenario ->
+        val launch = MainActivity.intent(context, request)
+        ActivityScenario.launch<MainActivity>(launch).use { scenario ->
             composeRule.waitUntil(timeoutMillis = 10_000) {
                 composeRule.onAllNodesWithContentDescription(shareLabel)
                     .fetchSemanticsNodes().isNotEmpty()

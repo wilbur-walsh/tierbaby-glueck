@@ -13,7 +13,16 @@ data class DeckUiState(
     val namePrompt: NamePromptUiState? = null,
     /** Mindestens ein Tierbaby ist süß bewertet, will sich also per Push melden. */
     val hasCuteAnimals: Boolean = false,
+    /** Gerade süß bewertet und noch rückgängig zu machen; sonst null. */
+    val cuteUndo: CuteUndoUiState? = null,
 )
+
+/**
+ * Angebot „Rückgängig“ nach dem Süßen. [id] ist eindeutig pro Süßen, damit die Leiste
+ * für jedes neue Süßen neu erscheint, auch beim selben Tierbaby.
+ */
+@Immutable
+data class CuteUndoUiState(val id: Long, val animal: Animal)
 
 /** Hinweis, dass Benachrichtigungen aus sind; null, wenn er nicht gezeigt wird. */
 @Immutable

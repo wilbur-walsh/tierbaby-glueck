@@ -14,6 +14,7 @@ import de.tierbaby.app.data.model.Nickname
  * Version 3: Namen und Namensfrage (`rating.nickname`, `greet_count`, `name_prompt_at`,
  * `name_prompt_muted`).
  * Version 4: Sehnsucht nach Gesten (`last_gesture_at`, `last_longing_at`).
+ * Version 5: Frist für die erste Namensfrage (`name_prompt_due_at`, `last_name_prompt_at`).
  *
  * [name] = null erzeugt eine reine Speicher-Datenbank (für Tests).
  */
@@ -35,12 +36,37 @@ class TierDb(
         createVersion2(db)
         createVersion3(db)
         createVersion4(db)
+        createVersion5(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createVersion2(db)
         if (oldVersion < 3) createVersion3(db)
         if (oldVersion < 4) createVersion4(db)
+        if (oldVersion < 5) createVersion5(db)
+    }
+
+    private fun createVersion5(db: SQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE rating ADD COLUMN name_prompt_due_at INTEGER NOT NULL DEFAULT 0 " +
+                "CHECK(name_prompt_due_at >= 0)",
+        )
+        db.execSQL(
+            "ALTER TABLE rating ADD COLUMN last_name_prompt_at INTEGER NOT NULL DEFAULT 0 " +
+                "CHECK(last_name_prompt_at >= 0)",
+        )
+        // Tierbabys, die sich schon gemeldet haben, bekommen die Frist ab ihrer letzten
+        // Nachricht. Sonst müssten sie nach dem Update wieder ganz von vorn warten.
+        db.execSQL(
+            "UPDATE rating SET name_prompt_due_at = last_greeted_at + " +
+                "${Nickname.FIRST_PROMPT_MAX_WAIT_MILLIS} WHERE greet_count > 0",
+        )
+        // Wer schon einmal gefragt hat (name_prompt_at wurde weitergezählt), hat seine erste
+        // Frage hinter sich. Der Zeitpunkt ist unbekannt: 1 = „früher“.
+        db.execSQL(
+            "UPDATE rating SET last_name_prompt_at = 1 " +
+                "WHERE name_prompt_at > ${Nickname.FIRST_PROMPT_AFTER}",
+        )
     }
 
     private fun createVersion4(db: SQLiteDatabase) {
@@ -158,7 +184,7 @@ class TierDb(
 
     companion object {
         const val NAME = "tierbaby.db"
-        private const val VERSION = 4
+        private const val VERSION = 5
         const val KEY_SEEN = "seen"
     }
 }
